@@ -11,13 +11,13 @@ director = {
   'uaa_public_key' => p('nats.director_account.uaa_public_key'),
   'director_subject_file' => '/var/vcap/data/nats/director-subject',
   'hm_subject_file' => '/var/vcap/data/nats/hm-subject',
-  'connection_wait_timeout' => p('nats-sync.director.connection_wait_timeout'),
+  'connection_wait_timeout' => Integer(p('nats-sync.director.connection_wait_timeout').to_s, 10),
 }
 
 params = {
   'director' => director,
   'intervals' => {
-    'poll_user_sync' => p('nats-sync.intervals.poll_user_sync'),
+    'poll_user_sync' => Integer(p('nats-sync.intervals.poll_user_sync').to_s, 10),
   },
   'nats' => {
     'config_file_path' => '/var/vcap/data/nats/auth.json',

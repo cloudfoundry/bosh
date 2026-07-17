@@ -21,10 +21,10 @@ RSpec.describe 'bosh_nats_sync_config.yml.erb' do
           },
           'nats-sync' => {
             'intervals' => {
-              'poll_user_sync' => 'sync-me'
+              'poll_user_sync' => '010'
             },
             'director' => {
-              'connection_wait_timeout' => 60
+              'connection_wait_timeout' => '060'
             }
           }
         }
@@ -46,7 +46,7 @@ RSpec.describe 'bosh_nats_sync_config.yml.erb' do
           hm_subject_file: "/var/vcap/data/nats/hm-subject"
           connection_wait_timeout: 60
         intervals:
-          poll_user_sync: sync-me
+          poll_user_sync: 10
         nats:
           config_file_path: "/var/vcap/data/nats/auth.json"
           nats_server_executable: "/var/vcap/packages/nats/bin/nats-server"
@@ -87,7 +87,7 @@ RSpec.describe 'bosh_nats_sync_config.yml.erb' do
             },
             'nats-sync' => {
               'intervals' => {
-                'poll_user_sync' => 'sync-me'
+                'poll_user_sync' => 10
               },
               'director' => {
                 'connection_wait_timeout' => 60
@@ -116,7 +116,7 @@ RSpec.describe 'bosh_nats_sync_config.yml.erb' do
             hm_subject_file: "/var/vcap/data/nats/hm-subject"
             connection_wait_timeout: 60
           intervals:
-            poll_user_sync: sync-me
+            poll_user_sync: 10
           nats:
             config_file_path: "/var/vcap/data/nats/auth.json"
             nats_server_executable: "/var/vcap/packages/nats/bin/nats-server"
