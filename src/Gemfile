@@ -1,7 +1,6 @@
 source 'https://rubygems.org'
 
 gem 'bosh-director', path: 'bosh-director'
-gem 'bosh-monitor', path: 'bosh-monitor'
 gem 'bosh-common', path: 'bosh-common'
 
 gem 'mysql2'
@@ -14,7 +13,6 @@ group :development, :test do
 
   gem 'pry'
 
-  gem 'async-rspec'
   gem 'factory_bot'
   gem 'minitar'
   gem 'rspec'
