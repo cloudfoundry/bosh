@@ -1693,29 +1693,21 @@ jobs:
     plan:
       - get: weekly
         trigger: true
-        tags: [ arm64 ]
       - get: golang-registry-image
         trigger: true
-        tags: [ arm64 ]
       - get: ubuntu-registry-image
         trigger: true
-        tags: [ arm64 ]
       - get: ruby-release
         trigger: true
         passed:
           - bump-packages
-        tags: [ arm64 ]
       - get: bosh-ci
-        tags: [ arm64 ]
       - get: bosh-ci-dockerfiles
         trigger: true
-        tags: [ arm64 ]
       - get: bosh
-        tags: [ arm64 ]
       - get: bosh-deployment
         params:
           depth: 1
-        tags: [ arm64 ]
       - task: build-docker-args
         file: bosh-ci/ci/dockerfiles/integration/build-docker-args.yml
         image: ubuntu-registry-image
@@ -1746,7 +1738,6 @@ jobs:
             path: build
       - put: integration-image-arm64
         no_get: true
-        tags: [ arm64 ]
         params:
           image: image/image.tar
 
