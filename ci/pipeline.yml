@@ -1697,6 +1697,9 @@ jobs:
         trigger: true
       - get: ubuntu-registry-image
         trigger: true
+        params:
+          platform:
+            architecture: arm64
       - get: ruby-release
         trigger: true
         passed:
