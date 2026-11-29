@@ -271,5 +271,30 @@ describe 'global networking', type: :integration do
       deployed_ips = director.instances(deployment_name: 'my-deploy').map(&:ips).flatten
       expect(deployed_ips).to match_array(['192.168.1.16', '192.168.1.17'])
     end
+
+    # Verifies that the director removes ip_addresses DB rows on scale-down and that
+    # the allocator reuses those freed IPs (at the lowest available address) on scale-up.
+    it 'reuses freed dynamic IPs after scaling down and back up', no_create_swap_delete: true do
+      cloud_config_hash = SharedSupport::DeploymentManifestHelper.cloud_config_with_subnet(available_ips: 4)
+      manifest_hash = SharedSupport::DeploymentManifestHelper.deployment_manifest(
+        name: 'my-deploy',
+        instances: 4,
+        job: 'foobar_without_packages',
+      )
+      upload_cloud_config(cloud_config_hash: cloud_config_hash)
+
+      deploy_simple_manifest(manifest_hash: manifest_hash)
+      original_ips = director.instances(deployment_name: 'my-deploy').map(&:ips).flatten.sort
+      expect(original_ips).to eq(['192.168.1.2', '192.168.1.3', '192.168.1.4', '192.168.1.5'])
+
+      manifest_hash['instance_groups'].first['instances'] = 2
+      deploy_simple_manifest(manifest_hash: manifest_hash)
+      expect(director.instances(deployment_name: 'my-deploy').map(&:ips).flatten.sort).to eq(['192.168.1.2', '192.168.1.3'])
+
+      manifest_hash['instance_groups'].first['instances'] = 4
+      deploy_simple_manifest(manifest_hash: manifest_hash)
+      final_ips = director.instances(deployment_name: 'my-deploy').map(&:ips).flatten.sort
+      expect(final_ips).to eq(['192.168.1.2', '192.168.1.3', '192.168.1.4', '192.168.1.5'])
+    end
   end
 end
