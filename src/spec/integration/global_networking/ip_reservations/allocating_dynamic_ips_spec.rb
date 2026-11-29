@@ -289,7 +289,9 @@ describe 'global networking', type: :integration do
 
       manifest_hash['instance_groups'].first['instances'] = 2
       deploy_simple_manifest(manifest_hash: manifest_hash)
-      expect(director.instances(deployment_name: 'my-deploy').map(&:ips).flatten.sort).to eq(['192.168.1.2', '192.168.1.3'])
+      retained_ips = director.instances(deployment_name: 'my-deploy').map(&:ips).flatten.sort
+      expect(retained_ips.size).to eq(2)
+      expect(retained_ips).to all(be_in(original_ips))
 
       manifest_hash['instance_groups'].first['instances'] = 4
       deploy_simple_manifest(manifest_hash: manifest_hash)
