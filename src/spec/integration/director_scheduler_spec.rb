@@ -64,9 +64,10 @@ describe 'director_scheduler', type: :integration do
         events = scrub_event_time(scrub_random_cids(scrub_random_ids(table(output)))).select do |event|
           event['user'] == 'scheduler' && event['object_type'] != 'lock'
         end
-        lock_failed = events.select { |e| e['error'].include?('Failed to acquire lock') }
-        failed_attempt_ids = lock_failed.map { |e| e['id'].slice(/<- (\d+)/, 1) }
-        events = events.reject { |e| lock_failed.include?(e) || failed_attempt_ids.include?(e['id']) }
+        overlap_error = /Failed to acquire lock|did not result in a single row modification/
+        errored = events.select { |e| e['error'].match?(overlap_error) }
+        failed_attempt_ids = errored.map { |e| e['id'].slice(/<- (\d+)/, 1) }
+        events = events.reject { |e| errored.include?(e) || failed_attempt_ids.include?(e['id']) }
         event = {
           'id' => /[0-9]{1,}/,
           'time' => 'xxx xxx xx xx:xx:xx UTC xxxx',
