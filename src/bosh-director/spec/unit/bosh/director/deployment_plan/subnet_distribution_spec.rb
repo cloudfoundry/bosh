@@ -21,7 +21,7 @@ module Bosh::Director::DeploymentPlan
 
       it 'raises ValidationInvalidValue for a non-nil unknown value instead of silently defaulting' do
         expect { described_class.build('bogus', networks: networks) }
-          .to raise_error(Bosh::Director::ValidationInvalidValue, /Invalid dynamic_subnet_strategy 'bogus'/)
+          .to raise_error(Bosh::Director::ValidationInvalidValue, /Invalid dynamic_ip_distribution 'bogus'/)
       end
     end
 

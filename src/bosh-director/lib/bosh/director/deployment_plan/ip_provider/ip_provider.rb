@@ -7,7 +7,7 @@ module Bosh::Director
         @logger = Bosh::Director::TaggedLogger.new(logger, 'network-configuration')
         @ip_repo = ip_repo
         @networks = networks
-        @subnet_strategy = SubnetDistribution.build(Config.dynamic_subnet_strategy, networks: networks)
+        @subnet_strategies = {}
       end
 
       # Release a reservation's IP, notifying the distribution strategy when a dynamic manual IP is freed.
@@ -24,7 +24,7 @@ module Bosh::Director
           # carries an ip); no-op for first_fit or an IP outside any subnet.
           if reservation.network.is_a?(ManualNetwork) && reservation.dynamic? &&
              (subnet = reservation.network.find_subnet_containing(reservation.ip))
-            @subnet_strategy.record_release(reservation.network, subnet)
+            subnet_strategy_for(reservation.network).record_release(reservation.network, subnet)
           end
         end
       end
@@ -81,7 +81,7 @@ module Bosh::Director
               reservation.resolve_ip(ip)
               reservation.resolve_type(:dynamic)
               # Keep the strategy's load counts current without a rescan (no-op for first_fit).
-              @subnet_strategy.record_allocation(reservation.network, subnet)
+              subnet_strategy_for(reservation.network).record_allocation(reservation.network, subnet)
               break
             end
           end
@@ -103,7 +103,7 @@ module Bosh::Director
             reserve_manual_with_subnet(reservation, subnet)
             # A provided IP that resolves to dynamic is a balanced allocation too; count it so the
             # strategy stays symmetric with #release (which decrements dynamic manual IPs).
-            @subnet_strategy.record_allocation(reservation.network, subnet) if reservation.dynamic?
+            subnet_strategy_for(reservation.network).record_allocation(reservation.network, subnet) if reservation.dynamic?
           else
             raise NetworkReservationIpOutsideSubnet,
               "Provided static IP '#{reservation.ip}' does not belong to any subnet in network '#{reservation.network.name}'"
@@ -170,14 +170,20 @@ module Bosh::Director
         end
       end
 
-      # Candidate subnets (those in the instance's AZ) ordered by the configured
+      # Candidate subnets (those in the instance's AZ) ordered by the network's
       # SubnetDistribution strategy. Only an empty list short-circuits; a single candidate is still
       # handed to the strategy so nic_group co-location can validate it (fail loud on a mismatch).
       def subnets_in_allocation_order(reservation)
         candidates = filter_subnet_by_instance_az(reservation)
         return candidates if candidates.empty?
 
-        @subnet_strategy.order(candidates, reservation)
+        subnet_strategy_for(reservation.network).order(candidates, reservation)
+      end
+
+      # One strategy per manual network, chosen by its cloud-config `dynamic_ip_distribution`.
+      def subnet_strategy_for(network)
+        @subnet_strategies[network.name] ||=
+          SubnetDistribution.build(network.dynamic_ip_distribution, networks: @networks)
       end
     end
   end

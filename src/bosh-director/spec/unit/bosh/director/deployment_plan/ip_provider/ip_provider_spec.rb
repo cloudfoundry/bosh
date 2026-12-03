@@ -438,7 +438,7 @@ module Bosh::Director
                   end
                 end
 
-                context 'dynamic_subnet_strategy ordering across subnets' do
+                context 'dynamic_ip_distribution ordering across subnets' do
                   # az-2 has two candidate subnets: 192.168.2.0/30 and 192.168.3.0/30.
                   let(:subnet_two) { manual_network.subnets.find { |s| s.range.include?(to_ipaddr('192.168.2.1')) } }
                   let(:subnet_three) { manual_network.subnets.find { |s| s.range.include?(to_ipaddr('192.168.3.1')) } }
@@ -461,8 +461,19 @@ module Bosh::Director
                     )
                   end
 
-                  context 'when strategy is first_fit (default)' do
-                    before { allow(Config).to receive(:dynamic_subnet_strategy).and_return('first_fit') }
+                  context 'when the network does not set dynamic_ip_distribution (first_fit default)' do
+                    it 'fills subnets in manifest order, ignoring existing load' do
+                      seed_dynamic_ip('192.168.2.1')
+                      seed_dynamic_ip('192.168.2.2')
+
+                      ip_provider.reserve(reservation)
+
+                      expect(allocated_order.first).to eq(subnet_two)
+                    end
+                  end
+
+                  context 'when the network sets dynamic_ip_distribution to first_fit' do
+                    let(:manual_network_spec) { super().merge('dynamic_ip_distribution' => 'first_fit') }
 
                     it 'fills subnets in manifest order, ignoring existing load' do
                       seed_dynamic_ip('192.168.2.1')
@@ -474,8 +485,8 @@ module Bosh::Director
                     end
                   end
 
-                  context 'when strategy is least_loaded' do
-                    before { allow(Config).to receive(:dynamic_subnet_strategy).and_return('least_loaded') }
+                  context 'when the network sets dynamic_ip_distribution to least_loaded' do
+                    let(:manual_network_spec) { super().merge('dynamic_ip_distribution' => 'least_loaded') }
 
                     it 'with no existing IPs, falls back to manifest order (stable tiebreak)' do
                       ip_provider.reserve(reservation)
@@ -550,6 +561,41 @@ module Bosh::Director
                       )
                     end
                   end
+
+                  context 'when two networks use different dynamic_ip_distribution values' do
+                    let(:manual_network_spec) { super().merge('dynamic_ip_distribution' => 'least_loaded') }
+                    let(:first_fit_network) do
+                      ManualNetwork.parse(
+                        manual_network_spec.merge('name' => 'my-first-fit-network', 'dynamic_ip_distribution' => 'first_fit'),
+                        [
+                          Bosh::Director::DeploymentPlan::AvailabilityZone.new('az-1', {}),
+                          Bosh::Director::DeploymentPlan::AvailabilityZone.new('az-2', {}),
+                        ],
+                        per_spec_logger,
+                      )
+                    end
+                    let(:networks) do
+                      { 'my-manual-network' => manual_network, 'my-first-fit-network' => first_fit_network }
+                    end
+
+                    it 'applies each network\'s own strategy' do
+                      2.times do
+                        instance = FactoryBot.create(:models_instance, availability_zone: 'az-2')
+                        ip_provider.reserve(Bosh::Director::DesiredNetworkReservation.new_dynamic(instance, manual_network))
+                      end
+                      least_loaded_order = allocated_order.dup
+                      allocated_order.clear
+
+                      2.times do
+                        instance = FactoryBot.create(:models_instance, availability_zone: 'az-2')
+                        ip_provider.reserve(Bosh::Director::DesiredNetworkReservation.new_dynamic(instance, first_fit_network))
+                      end
+
+                      first_fit_two = first_fit_network.subnets.find { |s| s.range.include?(to_ipaddr('192.168.2.1')) }
+                      expect(least_loaded_order).to eq([subnet_two, subnet_three])
+                      expect(allocated_order).to eq([first_fit_two, first_fit_two])
+                    end
+                  end
                 end
 
                 context 'nic_group subnet co-location' do
@@ -560,6 +606,7 @@ module Bosh::Director
                   let(:manual_network_spec) do
                     {
                       'name' => 'my-manual-network',
+                      'dynamic_ip_distribution' => 'least_loaded',
                       'subnets' => [
                         {
                           'range' => '192.168.1.0/30', 'gateway' => '192.168.1.1',
@@ -610,7 +657,6 @@ module Bosh::Director
 
                   before do
                     instance_model.update(availability_zone: 'az-2')
-                    allow(Config).to receive(:dynamic_subnet_strategy).and_return('least_loaded')
                     allow(ip_repo).to receive(:allocate_dynamic_ip) do |_res, subnet|
                       allocated_order << subnet
                       ip
@@ -676,13 +722,16 @@ module Bosh::Director
                     expect(allocated_order).to eq([subnet_three]) # never tried subnet_two
                   end
 
-                  it 'does not co-locate under the first_fit strategy' do
-                    allow(Config).to receive(:dynamic_subnet_strategy).and_return('first_fit')
-                    seed_sibling_ip('192.168.13.1', nic_group)
+                  context 'when the network uses first_fit' do
+                    let(:manual_network_spec) { super().merge('dynamic_ip_distribution' => 'first_fit') }
 
-                    ip_provider.reserve(reservation)
+                    it 'does not co-locate' do
+                      seed_sibling_ip('192.168.13.1', nic_group)
 
-                    expect(allocated_order.first).to eq(subnet_two)
+                      ip_provider.reserve(reservation)
+
+                      expect(allocated_order.first).to eq(subnet_two)
+                    end
                   end
 
                   context 'when networks is not a name-keyed Hash (as in some specs)' do
