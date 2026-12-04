@@ -30,10 +30,10 @@ postgres/postgresql-15.20.tar.gz:
   size: 31561924
   object_id: 36f9c111-dec1-4107-7383-e552ab9e55f0
   sha: sha256:9f47c08bb886abf66cdaf3ec871252793cf35083a6b0150e63776c5eb0ca005a
-s3cli/s3cli-0.0.456-linux-amd64:
-  size: 17516837
-  object_id: c2638e03-8cde-4ee4-5ee1-ecdb4239ec3e
-  sha: sha256:63e45deed51c26a54572d4f2dcea2ec7d0778f4666444101cd5a8d0f8edee9f5
+s3cli/s3cli-0.0.457-linux-amd64:
+  size: 17516661
+  object_id: ee2dfd07-4c74-4571-5de4-76c98f01acda
+  sha: sha256:0b42d0cd953f35de9ce4c10f90c20b13923ef5943c2c1d3f4001573767f3e976
 verify-multidigest/verify-multidigest-0.0.678-linux-amd64:
   size: 4500733
   object_id: 8cd22add-f2a5-4982-585f-4091c680749c
