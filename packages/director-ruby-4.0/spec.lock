@@ -1,4 +1,4 @@
 name: director-ruby-4.0
-fingerprint: 5ddd9bd28f2ae3b3723e7663453a8c3e05733c6ada6bd5b06c5634338ece117f
+fingerprint: a9453926697ebd1aa2b3d3b337c175e513d4914ad63047f536b7ea90abd8eff0
 dependencies:
 - director-rust-1-linux
