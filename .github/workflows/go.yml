@@ -46,5 +46,5 @@ jobs:
       with:
         go-version-file: src/bosh-nats-sync/go.mod
     - name: Run tests
-      run: go test -race ./...
+      run: bin/test
       working-directory: src/bosh-nats-sync/

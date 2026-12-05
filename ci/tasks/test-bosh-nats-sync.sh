@@ -11,8 +11,5 @@ if [[ -n "${DEBUG:-}" ]]; then
 fi
 
 pushd "${REPO_ROOT}/bosh/src/bosh-nats-sync/"
-  go run github.com/onsi/ginkgo/v2/ginkgo \
-    -r -v --race \
-    --randomize-suites --randomize-all \
-    .
+  bin/test
 popd
