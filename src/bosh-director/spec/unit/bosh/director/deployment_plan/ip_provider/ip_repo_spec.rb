@@ -278,7 +278,7 @@ module Bosh::Director
             Bosh::Director::Models::IpAddress.dataset.multi_insert(rows)
           end
 
-          it 'allocates in O(n) time (< 10 s) with 16k reserved IPs' do
+          it 'allocates in under 10 s with 16k reserved IPs' do
             bulk_reserve(16_000)
 
             elapsed = Benchmark.realtime { ip_repo.allocate_dynamic_ip(reservation, subnet) }
@@ -311,7 +311,7 @@ module Bosh::Director
             Bosh::Director::Models::IpAddress.dataset.multi_insert(rows)
           end
 
-          it 'walks past 16k contiguous reservations in O(n) time (< 10 s)' do
+          it 'allocates in under 10 s past 16k contiguous reservations' do
             bulk_reserve_contiguous(16_000)
 
             allocated = nil
