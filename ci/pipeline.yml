@@ -1918,7 +1918,7 @@ jobs:
       - get: bosh
       - get: golang-release
       - get: integration-image
-      - task: bump-deps
+      - task: bump-brats-deps
         file: golang-release/ci/tasks/shared/bump-deps.yml
         input_mapping:
           input_repo: bosh
@@ -1926,6 +1926,11 @@ jobs:
           output_repo: bosh-out
         params:
           SOURCE_PATH: src/brats/
+      - task: lint-brats
+        file: bosh-ci/ci/tasks/lint-brats.yml
+        image: integration-image
+        input_mapping:
+          bosh: bosh-out
       - task: bump-bosh-nats-sync-deps
         file: golang-release/ci/tasks/shared/bump-deps.yml
         input_mapping:
@@ -1936,8 +1941,8 @@ jobs:
           SOURCE_PATH: src/bosh-nats-sync/
           GO_PACKAGE: golang-1-linux
           GOOS_LIST: linux
-      - task: lint-brats
-        file: bosh-ci/ci/tasks/lint-brats.yml
+      - task: test-bosh-nats-sync
+        file: bosh-ci/ci/tasks/test-bosh-nats-sync.yml
         image: integration-image
         input_mapping:
           bosh: bosh-out
