@@ -85,7 +85,7 @@ namespace :spec do
     desc 'Run unit tests for bosh-nats-sync (Go)'
     task :nats_sync do
       trap('INT') { exit }
-      sh("cd #{File.join(BOSH_SRC_ROOT, 'bosh-nats-sync')} && go test ./...")
+      sh("cd #{File.join(BOSH_SRC_ROOT, 'bosh-nats-sync')} && bin/test")
     end
 
     desc 'Run all migrations tests'
