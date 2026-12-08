@@ -108,11 +108,14 @@ describe 'health_monitor: 1', type: :integration, hm: true do
       heartbeat_hashes_excluding_compilation = []
       waiter.wait(120) do
         heartbeat_hashes_excluding_compilation = health_monitor.read_log.split("\n").filter_map do |line|
-          match_data = /I, \[.* \#\d*\]  INFO : (\{\"kind\"\:\"heartbeat\".*)/.match(line)
-          JSON.parse(match_data[1]) if match_data
+          # Go slog text format: msg="[plugin:logger] {\"kind\":\"heartbeat\",...}"
+          match_data = /msg="\[plugin:logger\] (\{.*\})"/.match(line)
+          next unless match_data
+
+          JSON.parse(match_data[1].gsub('\\"', '"').gsub('\\\\', '\\'))
         rescue JSON::ParserError
           nil
-        end.reject { |hash| hash['job'] =~ /^compilation\-/ }
+        end.select { |hash| hash['kind'] == 'heartbeat' && hash['job'] !~ /^compilation\-/ }
 
         expect(heartbeat_hashes_excluding_compilation.map { |hash| hash['job_state'] }).to include('running')
       end
@@ -136,7 +139,7 @@ describe 'health_monitor: 1', type: :integration, hm: true do
       }
 
       heartbeat_hashes_excluding_compilation.each do |heartbeat_hash|
-        expect(heartbeat_hash).to match(expected_hash)
+        expect(heartbeat_hash).to include(expected_hash)
       end
     end
   end

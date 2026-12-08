@@ -1931,6 +1931,21 @@ jobs:
         image: integration-image
         input_mapping:
           bosh: bosh-out
+      - task: bump-bosh-monitor-deps
+        file: golang-release/ci/tasks/shared/bump-deps.yml
+        input_mapping:
+          input_repo: bosh-out
+        output_mapping:
+          output_repo: bosh-out
+        params:
+          SOURCE_PATH: src/bosh-monitor/
+          GO_PACKAGE: golang-1-linux
+          GOOS_LIST: linux
+      - task: test-bosh-monitor
+        file: bosh-ci/ci/tasks/test-bosh-monitor.yml
+        image: integration-image
+        input_mapping:
+          bosh: bosh-out
       - task: bump-bosh-nats-sync-deps
         file: golang-release/ci/tasks/shared/bump-deps.yml
         input_mapping:

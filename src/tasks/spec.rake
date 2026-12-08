@@ -88,6 +88,12 @@ namespace :spec do
       sh("cd #{File.join(BOSH_SRC_ROOT, 'bosh-nats-sync')} && bin/test")
     end
 
+    desc 'Run unit tests for bosh-monitor (Go)'
+    task :monitor do
+      trap('INT') { exit }
+      sh("cd #{File.join(BOSH_SRC_ROOT, 'bosh-monitor')} && go test -race ./...")
+    end
+
     desc 'Run all migrations tests'
     task :migrations do
       trap('INT') { exit }
@@ -95,13 +101,13 @@ namespace :spec do
     end
 
     desc 'Run all unit tests in parallel'
-    multitask parallel: %w[spec:unit:release:parallel spec:unit:integration_support:parallel spec:unit:nats_sync] + component_dir_names.map{|d| "spec:unit:#{component_symbol(d)}:parallel" } do
+    multitask parallel: %w[spec:unit:release:parallel spec:unit:integration_support:parallel spec:unit:nats_sync spec:unit:monitor] + component_dir_names.map{|d| "spec:unit:#{component_symbol(d)}:parallel" } do
       trap('INT') { exit }
     end
   end
 
   desc 'Run all unit tests'
-  task unit: %w[spec:unit:release spec:unit:integration_support spec:unit:nats_sync] + component_dir_names.map{|d| "spec:unit:#{component_symbol(d)}" }
+  task unit: %w[spec:unit:release spec:unit:integration_support spec:unit:nats_sync spec:unit:monitor] + component_dir_names.map{|d| "spec:unit:#{component_symbol(d)}" }
 end
 
 desc 'Run unit and integration specs'

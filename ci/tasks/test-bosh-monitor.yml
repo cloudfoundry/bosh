@@ -1,0 +1,9 @@
+---
+platform: linux
+
+inputs:
+- name: bosh-ci
+- name: bosh
+
+run:
+  path: bosh-ci/ci/tasks/test-bosh-monitor.sh
