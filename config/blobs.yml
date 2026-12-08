@@ -34,7 +34,7 @@ s3cli/s3cli-0.0.458-linux-amd64:
   size: 17605393
   object_id: 4e716c1f-1f58-491d-47a9-2bd4a028cc32
   sha: sha256:199030fbd01b6f69979e3e90e43569f150f54581998987c92b5786bab0130c0e
-verify-multidigest/verify-multidigest-0.0.680-linux-amd64:
+verify-multidigest/verify-multidigest-0.0.681-linux-amd64:
   size: 4500797
-  object_id: c9a117d2-773b-479e-491e-19d9a262b4fa
-  sha: sha256:e22913be90a6300d67a14b384a63dd73a5e380c7addd4ab8c19f17fd610c0cd7
+  object_id: cb2d6088-1da4-4168-77b8-6f3288336212
+  sha: sha256:842e28d54f08f17a51ce7a0a1f4d81ab4209a374f18c6581ad0274939935a68d
