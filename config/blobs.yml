@@ -10,10 +10,10 @@ davcli/davcli-0.0.534-linux-amd64:
   size: 11544040
   object_id: 74f921d4-c70e-4eaf-424e-96972cc2ad09
   sha: sha256:080e6e9ba10ecdd642a113f861f43dcc8afb48ee1f388bfafe7a297e7b74e311
-mysql/mariadb-connector-c-3.4.11-src.tar.gz:
-  size: 1421044
-  object_id: 127348d6-1a2c-440d-4c4e-7f99b71250f8
-  sha: sha256:521c0712e9291fa96558df9e2ff431376a3a79329f13751896b694cae12765b4
+mysql/mariadb-connector-c-3.4.12-src.tar.gz:
+  size: 1440913
+  object_id: 6f7fbaf9-c7f3-4e50-6624-41028e972cc4
+  sha: sha256:212f15c99175e4b167c765576bec69f893809099957f78fca29b4f1b921c09d7
 nats/nats-server-v2.15.3-linux-amd64.tar.gz:
   size: 7379211
   object_id: e7a44621-2ff9-4dad-7d37-5fe3bea8650b
