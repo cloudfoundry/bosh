@@ -13,7 +13,6 @@ ARG TARGETARCH
 
 ARG BOSH_CLI_URL
 ARG CREDHUB_CLI_URL
-ARG CREDHUB_CLI_VERSION
 ARG META4_CLI_URL
 ARG META4_VERSION
 ARG GOLANGCI_LINT_INSTALL_URL
@@ -101,15 +100,11 @@ RUN bosh_cli_path="/usr/bin/bosh" \
       > "${bosh_cli_path}" \
     && chmod +x "${bosh_cli_path}"
 
-# credhub-cli and dpb587/metalink publish linux-amd64 binaries only; on arm64
-# both are built from source once Go is installed (see below).
-RUN case "${TARGETARCH}" in \
-      amd64) curl --show-error -sL "${CREDHUB_CLI_URL}" \
-               | tar -xz -C /usr/local/bin ./credhub \
-             && chmod +x /usr/local/bin/credhub ;; \
-      arm64) ;; \
-      *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac
+RUN curl --show-error -sL "${CREDHUB_CLI_URL}" \
+      | tar -xz -C /usr/local/bin ./credhub \
+    && chmod +x /usr/local/bin/credhub
+# dpb587/metalink publishes a linux-amd64 binary only; on arm64 meta4 is built
+# from source once Go is installed (see below).
 
 RUN case "${TARGETARCH}" in \
       amd64) meta4_cli_path="/usr/local/bin/meta4" \
@@ -157,15 +152,10 @@ ENV GOROOT=/usr/local/go PATH=/usr/local/go/bin:$PATH
 
 RUN case "${TARGETARCH}" in \
       amd64) ;; \
-      arm64) git clone --depth 1 --branch "${CREDHUB_CLI_VERSION}" \
-               https://github.com/cloudfoundry/credhub-cli.git /tmp/credhub-cli \
-             && ( cd /tmp/credhub-cli && go build \
-                    -ldflags "-X code.cloudfoundry.org/credhub-cli/version.Version=${CREDHUB_CLI_VERSION}" \
-                    -o /usr/local/bin/credhub . ) \
-             && git clone --depth 1 --branch "${META4_VERSION}" \
+      arm64) git clone --depth 1 --branch "${META4_VERSION}" \
                https://github.com/dpb587/metalink.git /tmp/metalink \
              && ( cd /tmp/metalink && go build -o /usr/local/bin/meta4 ./cli ) \
-             && rm -rf /tmp/credhub-cli /tmp/metalink "$(go env GOCACHE)" "$(go env GOMODCACHE)" ;; \
+             && rm -rf /tmp/metalink "$(go env GOCACHE)" "$(go env GOMODCACHE)" ;; \
       *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac
 

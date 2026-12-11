@@ -18,21 +18,17 @@ esac
 
 bosh_cli_url="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/cloudfoundry/bosh-cli/releases/latest \
                 | jq -r --arg a "linux-${arch}" '.assets[] | select(.name | contains ($a)) | .browser_download_url')"
+credhub_cli_url="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/cloudfoundry/credhub-cli/releases/latest \
+                   | jq -r --arg a "linux-${arch}" '.assets[] | select(.name | match("credhub-" + $a + "-[0-9.]+\\.tgz$")) | .browser_download_url')"
 if [ "${arch}" = "amd64" ]; then
-  credhub_cli_url="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/cloudfoundry/credhub-cli/releases/latest \
-                     | jq -r '.assets[] | select(.name | match("credhub-linux-amd64-[0-9.]+\\.tgz$")) | .browser_download_url')"
   meta4_cli_url="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/dpb587/metalink/releases/latest \
                   | jq -r '.assets[] | select(.name | match("meta4-[0-9]+.[0-9]+.[0-9]+-linux-amd64")) | .browser_download_url')"
-  credhub_cli_line="CREDHUB_CLI_URL: \"${credhub_cli_url}\""
   meta4_cli_line="META4_CLI_URL: \"${meta4_cli_url}\""
 else
-  # credhub-cli and dpb587/metalink publish no arm64 binaries; the Dockerfile
-  # builds them from source at these release tags.
-  credhub_cli_version="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/cloudfoundry/credhub-cli/releases/latest \
-                         | jq -r '.tag_name')"
+  # dpb587/metalink publishes no arm64 binary; the Dockerfile builds meta4
+  # from source at this release tag.
   meta4_version="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/dpb587/metalink/releases/latest \
                    | jq -r '.tag_name')"
-  credhub_cli_line="CREDHUB_CLI_VERSION: \"${credhub_cli_version}\""
   meta4_cli_line="META4_VERSION: \"${meta4_version}\""
 fi
 yq_cli_url="$(curl --fail --show-error -H "Authorization: token ${GITHUB_ACCESS_TOKEN}" -s https://api.github.com/repos/mikefarah/yq/releases/latest \
@@ -57,20 +53,18 @@ java_install_prefix="/usr/lib/jvm"
 gem_home="/usr/local/bundle"
 ruby_version="$(cat bosh/src/.ruby-version)"
 
-for name in bosh_cli_url yq_cli_url ruby_install_url golangci_lint_install_url uaa_release_url ruby_version; do
+for name in bosh_cli_url credhub_cli_url yq_cli_url ruby_install_url golangci_lint_install_url uaa_release_url ruby_version; do
   require "${name}"
 done
 if [ "${arch}" = "amd64" ]; then
-  require credhub_cli_url
   require meta4_cli_url
 else
-  require credhub_cli_version
   require meta4_version
 fi
 
 cat << YAML > docker-build-args/docker-build-args.yml
 BOSH_CLI_URL: "${bosh_cli_url}"
-${credhub_cli_line}
+CREDHUB_CLI_URL: "${credhub_cli_url}"
 ${meta4_cli_line}
 GOLANGCI_LINT_INSTALL_URL: "${golangci_lint_install_url}"
 YQ_CLI_URL: "${yq_cli_url}"
