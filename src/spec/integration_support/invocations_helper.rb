@@ -10,17 +10,24 @@ module IntegrationSupport
     end
 
     def get_invocations(task_output)
-      cpi_invocation_lookup = current_sandbox.cpi.invocations.map { |i| [i.context['request_id'], i] }.to_h
       task_id = task_output.match(/^Task (\d+)$/)[1]
       task_debug = File.read("#{current_sandbox.sandbox_root}/boshdir/tasks/#{task_id}/debug")
       invocations = []
       cpi_and_agent_requests = /DirectorJobRunner: (?:\[external-(cpi)\] \[cpi-(\d+)\] request: ({.*}) with command:.*|SENT: (agent)\.([^ ]*) (.+))$/
-      task_debug.scan(cpi_and_agent_requests).each do |match|
+      cpi_request_counts = task_debug.scan(cpi_and_agent_requests).filter_map do |match|
+        JSON.parse(match[2]).then { |r| [r['context']['request_id'], r['method']] } if match[0] == CPI_TARGET
+      end.tally
+      cpi_invocation_lookup = current_sandbox.cpi.invocations
+        .group_by { |i| [i.context['request_id'], i.method_name] }
+        .to_h { |key, matching| [key, matching.last(cpi_request_counts.fetch(key, 0))] }
+      task_debug.scan(cpi_and_agent_requests) do |match|
+        request_end = Regexp.last_match.end(0)
         if match[0] == CPI_TARGET
           request_id = match[1]
 
-          response_match = task_debug.match(/DirectorJobRunner: \[external-cpi\] \[cpi-#{request_id}\] response: ({.*}).*/)
-          cpi_invocation = cpi_invocation_lookup[JSON.parse(match[2])['context']['request_id']]
+          response_match = task_debug.match(/DirectorJobRunner: \[external-cpi\] \[cpi-#{request_id}\] response: ({.*}).*/, request_end)
+          request = JSON.parse(match[2])
+          cpi_invocation = cpi_invocation_lookup[[request['context']['request_id'], request['method']]].shift
           next if cpi_invocation.method_name == 'info'
 
           invocations << CPIInvocation.new(
