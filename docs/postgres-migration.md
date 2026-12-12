@@ -1,30 +1,33 @@
-# Migrating from jobs/postgres-13 to jobs/postgres
+# Upgrading from jobs/postgres-13
 
-## Background
+The `postgres-13` job and package have been removed from the bosh release. The
+`postgres` job (PostgreSQL 15) replaces them.
 
-The `postgres-13` job shipped inside the bosh release is deprecated and will be
-removed in the next release. The `postgres` job (PostgreSQL 15) is the
-supported replacement.
+## Upgrade in two steps
 
-## Switching from jobs/postgres-13 to jobs/postgres
+This release cannot upgrade PostgreSQL 13 data. If your director still has its
+data in `/var/vcap/store/postgres-13`, upgrade with an earlier release first:
 
-The `postgres` job in the bosh release runs PostgreSQL 15 and handles the
-major-version upgrade from 13 automatically.
+1. Deploy bosh release 284.0.2 with the `postgres` job instead of
+   `postgres-13`:
 
-Update your director manifest to replace the `postgres-13` job with `postgres`:
+   ```yaml
+   instance_groups:
+   - name: bosh
+     jobs:
+     - name: postgres    # was: postgres-13
+       release: bosh
+   ```
 
-```yaml
-instance_groups:
-- name: bosh
-  jobs:
-  - name: postgres    # was: postgres-13
-    release: bosh
-```
+   No property changes are needed, both jobs share the same `postgres.*`
+   properties. The job detects `/var/vcap/store/postgres-13` and runs
+   `pg_upgrade` to PostgreSQL 15.
 
-No property changes are needed — both jobs share the same `postgres.*`
-property namespace. On the first deploy, the `postgres` job detects the
-existing `/var/vcap/store/postgres-13` data directory and runs `pg_upgrade`
-to PostgreSQL 15 automatically.
+2. Upgrade to this release.
+
+If you skip the first step, the `postgres` job's pre-start fails and names the
+release to use. It does not create an empty database, and it does not delete the
+PostgreSQL 13 data.
 
 # Moving to cloudfoundry/postgres-release
 
@@ -40,7 +43,7 @@ The steps, each in its own PR:
    block `delivery`. Nothing changes for operators.
 2. Add the `brats-postgres-*` jobs to `delivery` once they're stable, and
    deprecate the `postgres` job.
-3. Remove the `postgres-13` job.
+3. Remove the `postgres-13` job and package (done).
 4. Switch the director to postgres-release and remove the old postgres jobs
    and packages.
 

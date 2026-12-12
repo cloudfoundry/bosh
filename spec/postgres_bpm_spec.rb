@@ -34,10 +34,4 @@ RSpec.describe 'postgres job rendering' do
       let(:job) { release.job('postgres') }
     end
   end
-
-  describe 'postgres-13 job' do
-    it_should_behave_like 'rendered postgres* bpm.yml' do
-      let(:job) { release.job('postgres-13') }
-    end
-  end
 end
