@@ -34,6 +34,14 @@ RSpec.describe 'postgres job migration to postgres-release' do
       expect(rendered).to include('VERSION_FILE=${PG_STORE_DIR}/POSTGRES_DATA_VERSION')
     end
 
+    it 'drops the data_directory setting, which points to the old location' do
+      expect(rendered).to include("sed -i '/^[[:space:]]*data_directory[[:space:]]*=/d'")
+    end
+
+    it 'moves files left behind by postgres-release aside on rollback' do
+      expect(rendered).to include('postgres-release-leftovers.')
+    end
+
     it 'records the migration before moving the data' do
       pending_write = rendered.index('write_state_file "${PENDING_FILE}"')
       move = rendered.index('mv "${OLD_DATA_DIR}" "${PG_STORE_DIR}/${target_name}"')
