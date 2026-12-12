@@ -34,15 +34,18 @@ var _ = Describe("migration from the bosh postgres job to postgres-release", Lab
 		return string(session.Out.Contents())
 	}
 
-	psql := func(deploymentName, pkg, sql string) string {
-		return ssh(deploymentName, fmt.Sprintf(
+	psqlCommand := func(pkg, sql string) string {
+		return fmt.Sprintf(
 			`sudo LD_LIBRARY_PATH=/var/vcap/packages/%[1]s/lib /var/vcap/packages/%[1]s/bin/psql -h 127.0.0.1 -p 5432 -U vcap -d bosh -tAc "%[2]s"`,
 			pkg, sql,
-		))
+		)
 	}
 
-	It("moves the data with migrate-to-postgres-release and keeps it", func() {
-		deploymentName := fmt.Sprintf("postgres-migration-%d-%x", pgVersion, GinkgoT().RandomSeed())
+	psql := func(deploymentName, pkg, sql string) string {
+		return ssh(deploymentName, psqlCommand(pkg, sql))
+	}
+
+	deployBoshPostgresJobWithMarker := func(deploymentName string) {
 		DeferCleanup(func() {
 			if utils.SkipCleanup() {
 				return
@@ -61,12 +64,17 @@ var _ = Describe("migration from the bosh postgres job to postgres-release", Lab
 
 		By("writing a marker row")
 		psql(deploymentName, "postgres-15", fmt.Sprintf("CREATE TABLE %[1]s (v text); INSERT INTO %[1]s VALUES ('migrated')", marker))
+	}
+
+	It("moves the data with migrate-to-postgres-release and keeps it", func() {
+		deploymentName := fmt.Sprintf("postgres-migration-%d-%x", pgVersion, GinkgoT().RandomSeed())
+		deployBoshPostgresJobWithMarker(deploymentName)
 
 		By("running migrate-to-postgres-release")
 		Expect(ssh(deploymentName, "sudo /var/vcap/jobs/postgres/bin/migrate-to-postgres-release")).To(ContainSubstring("Done."))
 
 		By(fmt.Sprintf("deploying postgres-release with PostgreSQL %d on the same instance group", pgVersion))
-		session = utils.OuterBosh("deploy", "-n", utils.AssetPath("postgres-release-manifest.yml"),
+		session := utils.OuterBosh("deploy", "-n", utils.AssetPath("postgres-release-manifest.yml"),
 			"-o", utils.AssetPath("op-postgres-release-on-bosh-instance-group.yml"),
 			"-d", deploymentName,
 			"-v", fmt.Sprintf("stemcell-os=%s", utils.StemcellOS()),
@@ -83,5 +91,38 @@ var _ = Describe("migration from the bosh postgres job to postgres-release", Lab
 
 		By("checking that the marker row survived the migration")
 		Expect(psql(deploymentName, pkg, fmt.Sprintf("SELECT 'marker=' || v FROM %s", marker))).To(ContainSubstring("marker=migrated"))
+	})
+
+	It("moves the data back with --rollback and keeps it", func() {
+		if pgVersion != defaultPGVersion {
+			Skip(fmt.Sprintf("the rollback does not involve postgres-release; it runs with PG_VERSION=%d only", defaultPGVersion))
+		}
+
+		deploymentName := fmt.Sprintf("postgres-rollback-%x", GinkgoT().RandomSeed())
+		deployBoshPostgresJobWithMarker(deploymentName)
+
+		By("running migrate-to-postgres-release")
+		Expect(ssh(deploymentName, "sudo /var/vcap/jobs/postgres/bin/migrate-to-postgres-release")).To(ContainSubstring("Done."))
+
+		By("running migrate-to-postgres-release --rollback")
+		Expect(ssh(deploymentName, "sudo /var/vcap/jobs/postgres/bin/migrate-to-postgres-release --rollback")).To(ContainSubstring("Done."))
+
+		By("checking that the data is back and nothing is left of the migration")
+		Expect(ssh(deploymentName,
+			"sudo test -f /var/vcap/store/postgres-15/PG_VERSION && sudo test ! -e /var/vcap/store/postgres && echo rolled-back",
+		)).To(ContainSubstring("rolled-back"))
+
+		By("starting the processes again")
+		ssh(deploymentName, "sudo /var/vcap/bosh/bin/monit start all")
+
+		By("checking that the marker row survived the rollback")
+		// monit starts the processes in the background, so the database is not up right away.
+		Eventually(func(g Gomega) {
+			session := utils.OuterBosh("-d", deploymentName, "ssh", "bosh/0", "-c",
+				psqlCommand("postgres-15", fmt.Sprintf("SELECT 'marker=' || v FROM %s", marker)),
+			)
+			g.Eventually(session, sshTimeout).Should(gexec.Exit(0))
+			g.Expect(string(session.Out.Contents())).To(ContainSubstring("marker=migrated"))
+		}, sshTimeout, 10*time.Second).Should(Succeed())
 	})
 })

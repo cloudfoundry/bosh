@@ -35,7 +35,7 @@ PostgreSQL 15. From there, migrate to postgres-release as described below.
 1. **Parallel validation (done).** CI runs the `brats-postgres-15/16/17/18`
    jobs against postgres-release: a fresh deploy, an upgrade from the previous
    major version, and a migration from the bosh `postgres` job. PostgreSQL 15
-   is the default. The regular BRATS jobs exclude them
+   is the default, and its job also tests rolling the migration back. The regular BRATS jobs exclude them
    (`LABEL_FILTER: "!postgres-release"`).
 2. **Gating (current).** The `brats-postgres-*` jobs are in the `passed:`
    list of `delivery`, so no bosh release ships unless it works with
