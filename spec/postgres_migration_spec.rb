@@ -61,6 +61,23 @@ RSpec.describe 'postgres job migration to postgres-release' do
     it 'refuses to roll back once postgres-release has run on the data' do
       expect(rendered).to include('[ "$(checkpoint_location "${data_dir}")" = "${checkpoint}" ]')
     end
+
+    it 'writes the version file atomically' do
+      expect(rendered).to include('write_state_file "${VERSION_FILE}" "${target_name}"')
+    end
+
+    it 'refuses to move a cluster that was not fully set up' do
+      expect(rendered).to include('[ ! -f "${OLD_DATA_DIR}/fresh" ]')
+    end
+
+    it 'stops all processes before a rollback moves the data' do
+      rollback = rendered[rendered.index('rollback() {')..]
+      stop = rollback.index('stop_all_processes')
+      move = rollback.index('mv "${data_dir}" "${OLD_DATA_DIR}"')
+
+      expect(stop).not_to be_nil
+      expect(stop).to be < move
+    end
   end
 
   describe 'bin/pre-start' do
@@ -72,6 +89,14 @@ RSpec.describe 'postgres job migration to postgres-release' do
 
     it 'warns that the job is deprecated' do
       expect(rendered).to include('WARNING: The postgres job is deprecated')
+    end
+
+    it 'removes a leftover postgresql.conf so that initdb still runs' do
+      cleanup = rendered.index('rm -f "${STORE_DIR}/postgresql.conf"')
+      initdb = rendered.index('bin/initdb')
+
+      expect(cleanup).not_to be_nil
+      expect(cleanup).to be < initdb
     end
 
     it 'refuses to initialise an empty database after the data was migrated' do

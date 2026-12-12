@@ -45,6 +45,18 @@ var _ = Describe("migration from the bosh postgres job to postgres-release", Lab
 		return ssh(deploymentName, psqlCommand(pkg, sql))
 	}
 
+	// The bosh job starts PostgreSQL before it creates the database, and on a
+	// fresh cluster create-database waits about 30s before it does so.
+	eventuallyPsql := func(deploymentName, pkg, sql string) string {
+		var output string
+		Eventually(func(g Gomega) {
+			session := utils.OuterBosh("-d", deploymentName, "ssh", "bosh/0", "-c", psqlCommand(pkg, sql))
+			g.Eventually(session, sshTimeout).Should(gexec.Exit(0))
+			output = string(session.Out.Contents())
+		}, sshTimeout, 10*time.Second).Should(Succeed())
+		return output
+	}
+
 	deployBoshPostgresJobWithMarker := func(deploymentName string) {
 		DeferCleanup(func() {
 			if utils.SkipCleanup() {
@@ -63,7 +75,7 @@ var _ = Describe("migration from the bosh postgres job to postgres-release", Lab
 		Eventually(session, deployTimeout).Should(gexec.Exit(0))
 
 		By("writing a marker row")
-		psql(deploymentName, "postgres-15", fmt.Sprintf("CREATE TABLE %[1]s (v text); INSERT INTO %[1]s VALUES ('migrated')", marker))
+		eventuallyPsql(deploymentName, "postgres-15", fmt.Sprintf("CREATE TABLE %[1]s (v text); INSERT INTO %[1]s VALUES ('migrated')", marker))
 	}
 
 	It("moves the data with migrate-to-postgres-release and keeps it", func() {
@@ -117,12 +129,8 @@ var _ = Describe("migration from the bosh postgres job to postgres-release", Lab
 
 		By("checking that the marker row survived the rollback")
 		// monit starts the processes in the background, so the database is not up right away.
-		Eventually(func(g Gomega) {
-			session := utils.OuterBosh("-d", deploymentName, "ssh", "bosh/0", "-c",
-				psqlCommand("postgres-15", fmt.Sprintf("SELECT 'marker=' || v FROM %s", marker)),
-			)
-			g.Eventually(session, sshTimeout).Should(gexec.Exit(0))
-			g.Expect(string(session.Out.Contents())).To(ContainSubstring("marker=migrated"))
-		}, sshTimeout, 10*time.Second).Should(Succeed())
+		Expect(eventuallyPsql(deploymentName, "postgres-15",
+			fmt.Sprintf("SELECT 'marker=' || v FROM %s", marker),
+		)).To(ContainSubstring("marker=migrated"))
 	})
 })

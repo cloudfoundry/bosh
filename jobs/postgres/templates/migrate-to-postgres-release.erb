@@ -68,11 +68,11 @@ checkpoint_location() {
   controldata_field "$1" "Latest checkpoint location"
 }
 
-# Writes to a temporary file first and renames it, so that a state file is
-# either complete or missing, even if the script is interrupted.
+# Writes one line per argument to a temporary file first and renames it, so that
+# the file is either complete or missing, even if the script is interrupted.
 write_state_file() {
   local tmp_file="$1.tmp"
-  printf '%s\n%s\n' "$2" "$3" > "${tmp_file}"
+  printf '%s\n' "${@:2}" > "${tmp_file}"
   chown vcap:vcap "${tmp_file}"
   chmod 600 "${tmp_file}"
   sync
@@ -80,7 +80,7 @@ write_state_file() {
 }
 
 remove_leftover_temp_files() {
-  rm -f "${PENDING_FILE}.tmp" "${MARKER_FILE}.tmp"
+  rm -f "${PENDING_FILE}.tmp" "${MARKER_FILE}.tmp" "${VERSION_FILE}.tmp"
 }
 
 finish_migration() {
@@ -97,8 +97,8 @@ finish_migration() {
     sed -i '/^[[:space:]]*data_directory[[:space:]]*=/d' "${config_file}"
   fi
 
-  echo "${target_name}" > "${VERSION_FILE}"
-  chown vcap:vcap "${VERSION_FILE}"
+  # postgres-release creates an empty cluster if it reads an empty version file.
+  write_state_file "${VERSION_FILE}" "${target_name}"
   chmod 700 "${VERSION_FILE}"
   write_state_file "${MARKER_FILE}" "${target_name}" "${checkpoint}"
   rm -f "${PENDING_FILE}"
@@ -194,6 +194,10 @@ migrate() {
   data_version=$(cat "${OLD_DATA_DIR}/PG_VERSION")
   [ "${data_version}" = "${MAJOR_VERSION}" ] ||
     fail "${OLD_DATA_DIR} holds PostgreSQL ${data_version} data, expected ${MAJOR_VERSION}"
+  # The bosh job's pre-start removes this file once the data is complete. It
+  # stays behind when the upgrade from PostgreSQL 13 failed.
+  [ ! -f "${OLD_DATA_DIR}/fresh" ] ||
+    fail "${OLD_DATA_DIR} was not fully set up (${OLD_DATA_DIR}/fresh exists); deploy the bosh postgres job successfully first"
 
   if [ -e "${PG_STORE_DIR}" ] && [ -n "$(ls -A "${PG_STORE_DIR}")" ]; then
     fail "${PG_STORE_DIR} already exists and is not empty; refusing to overwrite postgres-release data"
@@ -271,6 +275,10 @@ rollback() {
     fail "${data_dir} was not shut down cleanly; postgres-release has taken over the data already"
   [ "$(checkpoint_location "${data_dir}")" = "${checkpoint}" ] ||
     fail "${data_dir} has a newer checkpoint than at the migration; postgres-release has taken over the data already"
+
+  # monit may have started the bosh job again, e.g. after a reboot, which
+  # recreates OLD_DATA_DIR while the data is still away.
+  stop_all_processes
 
   if [ -e "${OLD_DATA_DIR}" ]; then
     echo "Removing leftover ${OLD_DATA_DIR} without a database..."

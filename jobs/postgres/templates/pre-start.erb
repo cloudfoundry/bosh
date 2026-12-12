@@ -26,6 +26,13 @@ if [[ ( -f ${MIGRATION_MARKER_FILE} || -f ${MIGRATION_PENDING_FILE} ) && ! -f ${
   exit 1
 fi
 
+# Starting the job while the data was moved away leaves a directory with only a
+# postgresql.conf behind, which would skip initdb below. The file is copied there
+# again on every start.
+if [[ ! -f ${STORE_DIR}/PG_VERSION ]]; then
+  rm -f "${STORE_DIR}/postgresql.conf"
+fi
+
 sysctl -w "kernel.shmmax=67108864"
 
 function print_director_upgrade_recommendation_for {

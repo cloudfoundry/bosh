@@ -21,14 +21,17 @@ Both PostgreSQL jobs shipped inside the bosh release are **deprecated**:
 
 Their replacement is the `postgres` job from
 [cloudfoundry/postgres-release](https://github.com/cloudfoundry/postgres-release).
-The `postgres-13` job and package are removed first, in their own change. The
-`postgres` job and the `postgres-15` package are removed in the same change
+The `postgres-13` job is removed first, in its own change. The `postgres` job
+and the `postgres-15` and `postgres-13` packages are removed in the same change
 that switches the director to postgres-release. There is no further
 transition period.
 
-Directors still on `postgres-13` first move to the bosh `postgres` job. On the
-first deploy it finds `/var/vcap/store/postgres-13` and runs `pg_upgrade` to
-PostgreSQL 15. From there, migrate to postgres-release as described below.
+Directors still on `postgres-13` first move to the bosh `postgres` job: replace
+the `postgres-13` job with `postgres` in the director manifest. No property
+changes are needed. On the first deploy it finds `/var/vcap/store/postgres-13`
+and runs `pg_upgrade` to PostgreSQL 15. From there, migrate to postgres-release
+as described below. Do not switch from `postgres-13` to postgres-release
+directly, it would start with an empty database.
 
 ## Rollout of cloudfoundry/postgres-release
 
@@ -40,11 +43,13 @@ PostgreSQL 15. From there, migrate to postgres-release as described below.
 2. **Gating (current).** The `brats-postgres-*` jobs are in the `passed:`
    list of `delivery`, so no bosh release ships unless it works with
    postgres-release. The `postgres` job is deprecated.
-3. **Remove `postgres-13`.** Delete `jobs/postgres-13` and
-   `packages/postgres-13`, along with their CI jobs and images.
+3. **Remove `postgres-13`.** Delete `jobs/postgres-13`. Keep
+   `packages/postgres-13`, the `postgres` job needs it to upgrade from
+   PostgreSQL 13.
 4. **Switch and drop.** Point the director at postgres-release (for example in
-   bosh-deployment). In the same change, delete `jobs/postgres` and
-   `packages/postgres-15`, along with their CI jobs and images.
+   bosh-deployment). In the same change, delete `jobs/postgres`,
+   `packages/postgres-15` and `packages/postgres-13`, along with their CI jobs
+   and images.
 
 ## Migrating an existing director
 
@@ -112,7 +117,10 @@ Take a backup first (for example with BBR). Then:
    director uses (`postgres.user` / `postgres.password`).
 
    `databases.version: 15` is the smallest step. A newer version also works:
-   postgres-release then runs `pg_upgrade` during the deploy.
+   postgres-release then runs `pg_upgrade` during the deploy. A major upgrade,
+   or a newer 15.x, copies the data and keeps the old copy until the next
+   upgrade, so make sure the persistent disk has room for a second copy of the
+   database.
 
 Note that postgres-release listens on all interfaces, while the bosh job
 listened on `127.0.0.1` by default. Make sure port 5432 of the director is not
@@ -136,7 +144,8 @@ Then run `ALTER DATABASE <name> REFRESH COLLATION VERSION` for each database.
 
 ### Rolling back
 
-Until postgres-release has started the database, the move can be undone:
+Until postgres-release has started the database, the move can be undone. The
+script stops all processes first:
 
 ```shell
 sudo /var/vcap/jobs/postgres/bin/migrate-to-postgres-release --rollback
