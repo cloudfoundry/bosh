@@ -211,6 +211,7 @@ module Bosh::Director
   JobStaticIpsFromInvalidAvailabilityZone = err(150007)
   JobStaticIPNotSupportedOnDynamicNetwork = err(150008)
   JobInvalidStaticIPs = err(150009)
+  JobNetworkNicGroupDistributionMismatch = err(150010)
 
   # Network
   NetworkOverlappingSubnets = err(160001)

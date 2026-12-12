@@ -195,6 +195,23 @@ module Bosh::Director
                 end.to raise_error(NetworkSubnetUnknownAvailabilityZone)
               end
             end
+
+            context 'when dynamic_ip_distribution is specified' do
+              before do
+                cloud_manifest.merge!(
+                  'networks' => [{
+                    'name' => 'a',
+                    'type' => 'manual',
+                    'dynamic_ip_distribution' => 'least_loaded',
+                    'subnets' => [],
+                  }],
+                )
+              end
+
+              it 'is set on the parsed network' do
+                expect(parsed_cloud_planner.networks.first.dynamic_ip_distribution).to eq('least_loaded')
+              end
+            end
           end
 
           context 'when network type is dynamic' do
