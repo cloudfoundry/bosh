@@ -1,7 +1,7 @@
 #!/bin/bash
 
 echo "WARNING: The postgres job is deprecated and will be removed in a future bosh release."
-echo "WARNING: Migrate to the postgres job from cloudfoundry/postgres-release with bin/migrate-to-postgres-release. See docs/postgres-migration.md"
+echo "WARNING: Migrating to the postgres job from cloudfoundry/postgres-release is optional for now. See docs/postgres-migration.md"
 
 set -eu
 set -o pipefail
@@ -22,6 +22,7 @@ MIGRATION_PENDING_FILE=${PERSISTENT_DISK_DIR}/postgres/.migrating-from-bosh-post
 if [[ ( -f ${MIGRATION_MARKER_FILE} || -f ${MIGRATION_PENDING_FILE} ) && ! -f ${STORE_DIR}/PG_VERSION ]]; then
   echo "ERROR: The data in ${STORE_DIR} was moved to ${PERSISTENT_DISK_DIR}/postgres for cloudfoundry/postgres-release."
   echo "ERROR: Deploy the postgres job from postgres-release, or undo the move with /var/vcap/jobs/postgres/bin/migrate-to-postgres-release --rollback."
+  echo "ERROR: If postgres-release has already run, see \"Rolling back\" in docs/postgres-migration.md."
   exit 1
 fi
 

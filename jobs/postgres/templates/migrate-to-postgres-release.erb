@@ -41,8 +41,11 @@ stop_all_processes() {
   echo "Stopping all monit processes..."
   "${MONIT}" stop all
 
-  local waited=0
-  while "${MONIT}" summary | grep -E "^Process" | grep -vq "not monitored"; do
+  # A process counts as stopped once it is "not monitored" with nothing pending.
+  # A monit that does not answer says nothing about the processes.
+  local waited=0 summary
+  until summary=$("${MONIT}" summary) &&
+    ! grep -E "^Process" <<< "${summary}" | grep -Evq "not monitored[[:space:]]*$"; do
     if [ "${waited}" -ge "${STOP_TIMEOUT}" ]; then
       "${MONIT}" summary >&2 || true
       fail "processes did not stop within ${STOP_TIMEOUT}s"
@@ -86,6 +89,14 @@ finish_migration() {
 
   rm -f "${PG_STORE_DIR}/${target_name}/postmaster.pid"
 
+  # The bosh job's postgresql.conf points data_directory at OLD_DATA_DIR.
+  # pg_upgrade starts the moved cluster with this file, so the line has to go.
+  # The bosh job copies its own file back on every start.
+  local config_file=${PG_STORE_DIR}/${target_name}/postgresql.conf
+  if [ -f "${config_file}" ]; then
+    sed -i '/^[[:space:]]*data_directory[[:space:]]*=/d' "${config_file}"
+  fi
+
   echo "${target_name}" > "${VERSION_FILE}"
   chown vcap:vcap "${VERSION_FILE}"
   chmod 700 "${VERSION_FILE}"
@@ -117,7 +128,11 @@ resume_migration() {
   checkpoint=$(sed -n 2p "${PENDING_FILE}")
   [ -n "${target_name}" ] && [ -n "${checkpoint}" ] || fail "${PENDING_FILE} is incomplete"
 
-  if [ -d "${PG_STORE_DIR}/${target_name}" ] && [ ! -e "${OLD_DATA_DIR}" ]; then
+  # Starting the bosh postgres job after the move recreates OLD_DATA_DIR without
+  # a database in it.
+  if [ -d "${PG_STORE_DIR}/${target_name}" ] && [ ! -f "${OLD_DATA_DIR}/PG_VERSION" ]; then
+    stop_all_processes
+    rm -rf "${OLD_DATA_DIR}"
     echo "Finishing the interrupted move to ${PG_STORE_DIR}/${target_name}..."
     finish_migration "${target_name}" "${checkpoint}"
     exit 0
@@ -130,6 +145,32 @@ resume_migration() {
   fi
 
   fail "found ${PENDING_FILE}, but the data is not in exactly one of ${OLD_DATA_DIR} and ${PG_STORE_DIR}/${target_name}; check both manually"
+}
+
+# Removes PG_STORE_DIR after a rollback. A failed postgres-release deploy can
+# leave files there, e.g. a half upgraded cluster and POSTGRES_UPGRADE_LOCK. They
+# would block the next migration, so they are moved aside instead of deleted.
+discard_store_dir() {
+  [ -d "${PG_STORE_DIR}" ] || return 0
+
+  local entry aside=""
+  for entry in "${PG_STORE_DIR}"/* "${PG_STORE_DIR}"/.[!.]*; do
+    case "${entry}" in
+      "${VERSION_FILE}" | "${MARKER_FILE}" | "${PENDING_FILE}") continue ;;
+    esac
+    [ -e "${entry}" ] || continue
+    aside=${PERSISTENT_DISK_DIR}/postgres-release-leftovers.$(date +%Y%m%d-%H%M%S)
+    break
+  done
+
+  if [ -n "${aside}" ]; then
+    mv "${PG_STORE_DIR}" "${aside}"
+    echo "Moved the files that postgres-release left behind to ${aside}. Delete it once you do not need it."
+    return
+  fi
+
+  rm -f "${VERSION_FILE}" "${MARKER_FILE}" "${PENDING_FILE}"
+  rmdir "${PG_STORE_DIR}"
 }
 
 migrate() {
@@ -209,8 +250,7 @@ rollback() {
   # before it moved the data, or a rollback was interrupted after it moved the
   # data back. Only the state files are left to clean up.
   if [ -f "${OLD_DATA_DIR}/PG_VERSION" ] && [ ! -e "${data_dir}" ]; then
-    rm -f "${VERSION_FILE}" "${MARKER_FILE}" "${PENDING_FILE}"
-    rmdir "${PG_STORE_DIR}" 2>/dev/null || true
+    discard_store_dir
     echo "Done. The data is in ${OLD_DATA_DIR}. Start the processes again with: ${MONIT} start all"
     return
   fi
@@ -239,8 +279,7 @@ rollback() {
 
   echo "Moving ${data_dir} back to ${OLD_DATA_DIR}..."
   mv "${data_dir}" "${OLD_DATA_DIR}"
-  rm -f "${VERSION_FILE}" "${MARKER_FILE}" "${PENDING_FILE}"
-  rmdir "${PG_STORE_DIR}" 2>/dev/null || true
+  discard_store_dir
 
   echo "Done. Start the processes again with: ${MONIT} start all"
 }
