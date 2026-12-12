@@ -6,7 +6,7 @@ set -o pipefail
 CURRENT_POSTGRES_VERSION=15
 OBSOLETE_VERSIONS=(9.4 10)
 ## These MUST be in "newest supported to oldest supported" order!
-UPGRADEABLE_VERSIONS=(13)
+UPGRADEABLE_VERSIONS=()
 
 PACKAGE_DIR=/var/vcap/packages/postgres-$CURRENT_POSTGRES_VERSION
 PERSISTENT_DISK_DIR=/var/vcap/store
@@ -22,18 +22,27 @@ function print_director_upgrade_recommendation_for {
         echo "Please use a previous bosh release version (270.12) to migrate data from postgres-9.4 to postgres-10."
       ;;
       "10")
-        echo "Please use a previous bosh release version (280.1.10) to migrate data from postgres-10 to postgres-13."
+        echo "Please use a previous bosh release version (280.1.10) to migrate data from postgres-10 to postgres-13,"
+        echo "then bosh release 284.0.2 to migrate it to postgres-15."
       ;;
-      # Uncomment once 13 is in ${OBSOLETE_VERSIONS}
-      # "13")
-      #   echo "Please use a previous bosh release version (280.1.10) to migrate data from postgres-13 to postgres-15."
-      # ;;
+      "13")
+        echo "Please use a previous bosh release version (284.0.2) to migrate data from postgres-13 to postgres-15."
+      ;;
       *)
         echo "Unknown obsolete postgres version: '$1'!"
         echo "Try using a previous bosh release version to migrate data from postgres version '$1' to a supported one."
         ;;
   esac
 }
+
+# This release cannot upgrade postgres-13 data. Refuse to continue unless there
+# is a finished database of the current version, so that the director does not
+# start empty. A "fresh" file means that an upgrade did not finish. The
+# postgres-13 data is never deleted here.
+if [[ -d ${PERSISTENT_DISK_DIR}/postgres-13 ]] && [[ ! -f ${STORE_DIR}/postgresql.conf || -f ${STORE_DIR}/fresh ]]; then
+  print_director_upgrade_recommendation_for "13"
+  exit 1
+fi
 
 UPGRADEABLE_VERSION_INSTALLED=0
 for version in ${UPGRADEABLE_VERSIONS[@]}; do

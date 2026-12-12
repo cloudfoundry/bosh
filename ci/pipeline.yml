@@ -7,7 +7,6 @@ groups:
       - bump-golang-deps
       - bump-packages
       - bump-mariadb-connector-c
-      - bump-postgres-13
       - bump-postgres-15
       - unit-common
       - unit-monitor
@@ -15,7 +14,6 @@ groups:
       - unit-release
       - unit-director-sqlite
       - unit-director-mysql-8
-      - unit-director-postgres-13
       - unit-director-postgres-15
       - unit-director-postgres-17
       - brats-utils
@@ -82,7 +80,6 @@ groups:
 
   - name: container-images
     jobs:
-      - build-main-postgres-13
       - build-main-postgres-15
       - build-main-postgres-17
       - build-main-mysql-8-0
@@ -106,7 +103,6 @@ jobs:
       - unit-release
       - unit-director-sqlite
       - unit-director-mysql-8
-      - unit-director-postgres-13
       - unit-director-postgres-15
       - unit-director-postgres-17
       - run-bundle-audit
@@ -258,29 +254,6 @@ jobs:
         privileged: true
         params:
           DB: mysql
-          RAKE_TASK: spec:unit:director
-
-  - name: unit-director-postgres-13
-    public: true
-    serial: true
-    serial_groups: [ unit-director-postgres-13 ]
-    build_log_retention:
-      builds: 250
-    plan:
-      - in_parallel:
-          - get: bosh-ci
-          - get: bosh
-            passed: [ gate ]
-            trigger: true
-          - get: integration-postgres-13-image
-      - task: test-rake-task
-        file: bosh-ci/ci/tasks/test-rake-task.yml
-        image: integration-postgres-13-image
-        timeout: 2h
-        privileged: true
-        params:
-          DB: postgresql
-          PG_VERSION: "13"
           RAKE_TASK: spec:unit:director
 
   - name: unit-director-postgres-17
@@ -483,7 +456,6 @@ jobs:
               - unit-release
               - unit-director-sqlite
               - unit-director-mysql-8
-              - unit-director-postgres-13
               - unit-director-postgres-15
               - unit-director-postgres-17
               - integration-mysql
@@ -1564,7 +1536,6 @@ jobs:
               - mariadb-connector
               - nats-server
               - postgresql-10
-              - postgresql-13
               - postgresql-15
           on_success:
             do:
@@ -1630,7 +1601,7 @@ jobs:
         image: ubuntu-registry-image
         params:
           GITHUB_ACCESS_TOKEN: ((github_public_repo_token))
-          POSTGRES_MAJOR_VERSION: 13
+          POSTGRES_MAJOR_VERSION: 15
       - task: build-image
         privileged: true
         config:
@@ -1652,39 +1623,6 @@ jobs:
           run:
             path: build
       - put: integration-image
-        no_get: true
-        params:
-          image: image/image.tar
-
-  - name: build-main-postgres-13
-    public: true
-    serial: true
-    plan:
-      - get: bosh-ci-dockerfiles
-      - get: integration-image
-        trigger: true
-        params:
-          format: oci
-      - task: build-image
-        privileged: true
-        config:
-          platform: linux
-          image_resource:
-            type: registry-image
-            source:
-              repository: concourse/oci-build-task
-          inputs:
-            - name: bosh-ci-dockerfiles
-            - name: integration-image
-          outputs:
-            - name: image
-          params:
-            CONTEXT: bosh-ci-dockerfiles/ci/dockerfiles/main-postgres
-            BUILD_ARG_DB_VERSION: "13"
-            IMAGE_ARG_BASE_IMAGE: integration-image/image.tar
-          run:
-            path: build
-      - put: integration-postgres-13-image
         no_get: true
         params:
           image: image/image.tar
@@ -2168,48 +2106,6 @@ jobs:
           repository: bosh-out
           rebase: true
 
-  - name: bump-postgres-13
-    serial: true
-    plan:
-      - in_parallel:
-          - get: bosh-ci
-          - get: integration-image
-          - get: bosh
-          - get: postgres-13-src
-            trigger: true
-          - get: daily
-            trigger: true
-      - try:
-          task: fetch-postgres-13-tarball
-          file: bosh-ci/ci/tasks/fetch-package-tarball.yml
-          image: integration-image
-          input_mapping:
-            package-tag: postgres-13-src
-          output_mapping:
-            package-src: postgres-13-tarball
-          params:
-            PACKAGE: postgres
-      - task: bump-postgres-13-package
-        file: bosh-ci/ci/tasks/bump-postgres-packages.yml
-        image: integration-image
-        input_mapping:
-          postgres-src: postgres-13-tarball
-        output_mapping:
-          bosh: bosh-out
-        params:
-          GIT_USER_NAME: *git_user_name
-          GIT_USER_EMAIL: *git_user_email
-          MAJOR_VERSION: 13
-          PRIVATE_YML: |
-            blobstore:
-              options:
-                credentials_source: static
-                json_key: '((gcp_json_key))'
-      - put: bosh
-        params:
-          repository: bosh-out
-          rebase: true
-
   - name: bump-postgres-15
     serial: true
     plan:
@@ -2291,14 +2187,6 @@ resources:
       uri: https://github.com/mariadb-corporation/mariadb-connector-c.git
       version_type: tags
       tag_regex: '^v3\.[0-9]+\.[0-9]+$'
-      tag_sort: version
-
-  - name: postgres-13-src
-    type: git
-    source:
-      uri: https://github.com/postgres/postgres.git
-      version_type: tags
-      tag_regex: '^REL_13_[0-9]+$'
       tag_sort: version
 
   - name: postgres-15-src
@@ -2597,14 +2485,6 @@ resources:
     type: registry-image
     source:
       repository: ghcr.io/cloudfoundry/bosh/main-mysql-8.0
-      tag: *branch_name
-      username: ((github_read_write_packages.username))
-      password: ((github_read_write_packages.password))
-
-  - name: integration-postgres-13-image
-    type: registry-image
-    source:
-      repository: ghcr.io/cloudfoundry/bosh/main-postgres-13
       tag: *branch_name
       username: ((github_read_write_packages.username))
       password: ((github_read_write_packages.password))
