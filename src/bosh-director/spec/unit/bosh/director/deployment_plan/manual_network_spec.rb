@@ -119,6 +119,32 @@ describe Bosh::Director::DeploymentPlan::ManualNetwork do
       end
     end
 
+    describe 'dynamic_ip_distribution' do
+      it 'defaults to first_fit' do
+        expect(manual_network.dynamic_ip_distribution).to eq('first_fit')
+      end
+
+      %w[first_fit least_loaded].each do |value|
+        it "accepts '#{value}'" do
+          network_spec['dynamic_ip_distribution'] = value
+          expect(manual_network.dynamic_ip_distribution).to eq(value)
+        end
+      end
+
+      it 'raises an error for an unknown value' do
+        network_spec['dynamic_ip_distribution'] = 'round_robin'
+        expect { manual_network }.to raise_error(
+          Bosh::Director::NetworkInvalidProperty,
+          "Network 'a' has invalid 'dynamic_ip_distribution' 'round_robin', valid values are: first_fit, least_loaded",
+        )
+      end
+
+      it 'raises an error for a non-string value' do
+        network_spec['dynamic_ip_distribution'] = true
+        expect { manual_network }.to raise_error(Bosh::Director::ValidationInvalidType)
+      end
+    end
+
     context 'when there are overlapping subnets' do
       let(:cloud_config_hash) do
         # Replacing manifest changes below with CC changes

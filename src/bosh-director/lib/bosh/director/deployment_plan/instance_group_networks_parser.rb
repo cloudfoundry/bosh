@@ -18,6 +18,7 @@ module Bosh::Director
         end
 
         validate_default_networks(networks, instance_group_name)
+        validate_nic_group_dynamic_ip_distribution(networks, instance_group_name)
 
         networks
       end
@@ -75,6 +76,22 @@ module Bosh::Director
           raise JobNetworkInvalidDefault,
                 "Instance group '#{instance_group_name}' specified an invalid default network property '#{property}', " \
                 'valid properties are: ' + @properties_that_require_defaults.join(', ')
+        end
+      end
+
+      # Networks sharing a nic_group land on one NIC, whose addresses must all come from the same
+      # IaaS subnet, so their manual networks cannot be distributed with different strategies.
+      def validate_nic_group_dynamic_ip_distribution(networks, instance_group_name)
+        networks.select { |network| network.nic_group && network.deployment_network.manual? }
+                .group_by(&:nic_group)
+                .each do |nic_group, group|
+          next if group.map { |network| network.deployment_network.dynamic_ip_distribution }.uniq.size <= 1
+
+          details = group.map { |network| "'#{network.name}' (#{network.deployment_network.dynamic_ip_distribution})" }
+          raise JobNetworkNicGroupDistributionMismatch,
+                "Instance group '#{instance_group_name}' has networks in nic_group '#{nic_group}' with different " \
+                "dynamic_ip_distribution values: #{details.join(', ')}. " \
+                'Networks sharing a nic_group must use the same dynamic_ip_distribution.'
         end
       end
 

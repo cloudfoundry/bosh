@@ -117,6 +117,19 @@ describe Bosh::Director::DeploymentPlan::DynamicNetwork do
           )
         }.to raise_error(Bosh::Director::NetworkInvalidProperty, "Network 'foo' must not specify 'prefix'.")
       end
+
+      it "raises error when 'dynamic_ip_distribution' is present on the network spec" do
+        expect {
+          Bosh::Director::DeploymentPlan::DynamicNetwork.parse(
+            {
+              'name' => 'foo',
+              'dynamic_ip_distribution' => 'least_loaded'
+            },
+            [Bosh::Director::DeploymentPlan::AvailabilityZone.new('foo-zone', {})],
+            logger
+          )
+        }.to raise_error(Bosh::Director::NetworkInvalidProperty, "Network 'foo' must not specify 'dynamic_ip_distribution'.")
+      end
     end
 
     context 'with a manifest specifying subnets' do

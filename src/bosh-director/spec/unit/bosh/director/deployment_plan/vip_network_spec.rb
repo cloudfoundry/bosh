@@ -33,6 +33,14 @@ describe Bosh::Director::DeploymentPlan::VipNetwork do
       expect(vip_network).to be_a(Bosh::Director::DeploymentPlan::VipNetwork)
       expect(vip_network.subnets.size).to eq(2)
     end
+
+    it 'raises an error when dynamic_ip_distribution is specified' do
+      expect do
+        Bosh::Director::DeploymentPlan::VipNetwork.parse(
+          network_spec.merge('dynamic_ip_distribution' => 'least_loaded'), azs, per_spec_logger
+        )
+      end.to raise_error(Bosh::Director::NetworkInvalidProperty, "Network 'foo' must not specify 'dynamic_ip_distribution'.")
+    end
   end
 
   describe :network_settings do

@@ -11,6 +11,10 @@ module Bosh::Director
       def self.parse(network_spec, availability_zones, logger)
         name = safe_property(network_spec, 'name', class: String)
 
+        if network_spec.key?('dynamic_ip_distribution')
+          raise NetworkInvalidProperty, "Network '#{name}' must not specify 'dynamic_ip_distribution'."
+        end
+
         subnets = safe_property(network_spec, 'subnets', class: Array, default: []).map do |subnet_spec|
           DeploymentPlan::VipNetworkSubnet.parse(subnet_spec, name, availability_zones)
         end

@@ -7,10 +7,12 @@ module Bosh::Director
       include IpUtil
 
       attr_accessor :subnets
+      attr_reader :dynamic_ip_distribution
 
       def self.parse(network_spec, availability_zones, logger)
         name = safe_property(network_spec, 'name', class: String)
         managed = Config.network_lifecycle_enabled? && safe_property(network_spec, 'managed', default: false)
+        dynamic_ip_distribution = parse_dynamic_ip_distribution(network_spec, name)
         subnet_specs = safe_property(network_spec, 'subnets', class: Array)
         subnets = []
         prefix = nil
@@ -28,18 +30,29 @@ module Bosh::Director
           subnets << new_subnet
         end
         validate_all_subnets_use_azs(subnets, name)
-        new(name, subnets, prefix, logger, managed)
+        new(name, subnets, prefix, logger, managed, dynamic_ip_distribution: dynamic_ip_distribution)
+      end
+
+      def self.parse_dynamic_ip_distribution(network_spec, name)
+        distribution = safe_property(network_spec, 'dynamic_ip_distribution',
+                                     class: String, default: SubnetDistribution::DEFAULT)
+        return distribution if SubnetDistribution::ALLOWED.include?(distribution)
+
+        raise NetworkInvalidProperty,
+              "Network '#{name}' has invalid 'dynamic_ip_distribution' '#{distribution}', " \
+              "valid values are: #{SubnetDistribution::ALLOWED.join(', ')}"
       end
 
       def managed?
         @managed
       end
 
-      def initialize(name, subnets, prefix, logger, managed = false)
+      def initialize(name, subnets, prefix, logger, managed = false, dynamic_ip_distribution: SubnetDistribution::DEFAULT)
         super(name, TaggedLogger.new(logger, 'network-configuration'))
         @subnets = subnets
         @prefix = prefix.to_s
         @managed = managed
+        @dynamic_ip_distribution = dynamic_ip_distribution
       end
 
       ##

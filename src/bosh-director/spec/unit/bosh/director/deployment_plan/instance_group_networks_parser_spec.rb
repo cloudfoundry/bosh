@@ -172,6 +172,74 @@ module Bosh::Director::DeploymentPlan
       end
     end
 
+    context 'when validating dynamic_ip_distribution across a nic_group' do
+      let(:ipv4_network) do
+        ManualNetwork.new('ipv4', [], '32', per_spec_logger, dynamic_ip_distribution: ipv4_distribution)
+      end
+      let(:ipv6_network) do
+        ManualNetwork.new('ipv6', [], '128', per_spec_logger, dynamic_ip_distribution: ipv6_distribution)
+      end
+      let(:ipv4_distribution) { 'least_loaded' }
+      let(:ipv6_distribution) { 'first_fit' }
+      let(:ipv4_nic_group) { '1' }
+      let(:ipv6_nic_group) { '1' }
+      let(:manifest_networks) { [ipv4_network, ipv6_network] }
+      let(:instance_group_spec) do
+        instance_group = SharedSupport::DeploymentManifestHelper.simple_manifest_with_instance_groups['instance_groups'].first
+        instance_group['networks'] = [
+          { 'name' => 'ipv4', 'default' => %w[dns gateway], 'nic_group' => ipv4_nic_group },
+          { 'name' => 'ipv6', 'nic_group' => ipv6_nic_group },
+        ].map(&:compact)
+        instance_group
+      end
+
+      def parse
+        instance_group_networks_parser.parse(instance_group_spec, 'instance-group-name', manifest_networks)
+      end
+
+      it 'raises an error when networks in the same nic_group use different values' do
+        expect { parse }.to raise_error(
+          Bosh::Director::JobNetworkNicGroupDistributionMismatch,
+          "Instance group 'instance-group-name' has networks in nic_group '1' with different " \
+          "dynamic_ip_distribution values: 'ipv4' (least_loaded), 'ipv6' (first_fit). " \
+          'Networks sharing a nic_group must use the same dynamic_ip_distribution.',
+        )
+      end
+
+      context 'when networks in the same nic_group use the same value' do
+        let(:ipv6_distribution) { 'least_loaded' }
+
+        it 'passes' do
+          expect(parse.map(&:name)).to eq(%w[ipv4 ipv6])
+        end
+      end
+
+      context 'when the networks are in different nic_groups' do
+        let(:ipv6_nic_group) { '2' }
+
+        it 'passes' do
+          expect(parse.map(&:name)).to eq(%w[ipv4 ipv6])
+        end
+      end
+
+      context 'when the networks have no nic_group' do
+        let(:ipv4_nic_group) { nil }
+        let(:ipv6_nic_group) { nil }
+
+        it 'passes' do
+          expect(parse.map(&:name)).to eq(%w[ipv4 ipv6])
+        end
+      end
+
+      context 'when a non-manual network shares the nic_group' do
+        let(:ipv6_network) { VipNetwork.new('ipv6', {}, [], '128', per_spec_logger) }
+
+        it 'ignores it' do
+          expect(parse.map(&:name)).to eq(%w[ipv4 ipv6])
+        end
+      end
+    end
+
     RSpec::Matchers.define :be_an_instance_group_network do |expected|
       match do |actual|
         actual.name == expected.name &&
