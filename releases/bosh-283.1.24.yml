@@ -1,0 +1,144 @@
+name: bosh
+version: 283.1.24
+commit_hash: 5bd041de72
+uncommitted_changes: false
+jobs:
+- name: blobstore
+  version: 7c6329737dd040f19f312a33dad50ac26bdea137646dc469215ce4fc0933a53a
+  fingerprint: 7c6329737dd040f19f312a33dad50ac26bdea137646dc469215ce4fc0933a53a
+  sha1: sha256:e4bb9a84adcb2f1acbe011ac8eaa78bb595cbbbf4ea2001e128964b2706b8662
+  packages:
+  - nginx
+- name: director
+  version: e4ecf4894ae4dac8e15a31dc4fc9539d1b480fa0454d6bb2aae7b76bccf29656
+  fingerprint: e4ecf4894ae4dac8e15a31dc4fc9539d1b480fa0454d6bb2aae7b76bccf29656
+  sha1: sha256:1abb2d61f713f28daa43f4362a671a087175a8c9033bfa93c132e0c5007ea0a8
+  packages:
+  - director
+  - nginx
+  - libpq
+  - mysql
+  - director-ruby-4.0
+  - s3cli
+  - azure-storage-cli
+  - davcli
+  - bosh-gcscli
+  - verify_multidigest
+- name: health_monitor
+  version: 37f3f812a44e5aa06838849938e0769d1fa234378f9e1fd80faf816bccdd8671
+  fingerprint: 37f3f812a44e5aa06838849938e0769d1fa234378f9e1fd80faf816bccdd8671
+  sha1: sha256:4d95b56862f1546b635fe077c86ab1cfe976044df1a2acfc4e57dc8ec8fcf0f9
+  packages:
+  - health_monitor
+  - director-ruby-4.0
+- name: nats
+  version: 0cf42db30eab80a9f0063c5fb3759c9ae3c02406674f5d98954518067be116a4
+  fingerprint: 0cf42db30eab80a9f0063c5fb3759c9ae3c02406674f5d98954518067be116a4
+  sha1: sha256:2071fd1eeedb840686f2f19fbd018563bbb584a208a70b4f72ae7088be95b928
+  packages:
+  - nats
+  - director-ruby-4.0
+- name: postgres
+  version: 373cec442ff41c64fda86595aee3e8dda97b72a5ab86f2f64b2116c766818de7
+  fingerprint: 373cec442ff41c64fda86595aee3e8dda97b72a5ab86f2f64b2116c766818de7
+  sha1: sha256:f79a70a631a6d0bc57d7408cfadf020433aaa16c515bd3a97ee21dea91dde7ec
+  packages:
+  - postgres-15
+  - postgres-13
+- name: postgres-13
+  version: 53169b40c0b5d5b6ee256bbc89c4f359a9293530f831aa3a9723b5b7fea4c8ee
+  fingerprint: 53169b40c0b5d5b6ee256bbc89c4f359a9293530f831aa3a9723b5b7fea4c8ee
+  sha1: sha256:430404778eb8d5d642da5461f685250352b512ac9ad629fae5a9a88f0e1b73ef
+  packages:
+  - postgres-13
+packages:
+- name: azure-storage-cli
+  version: 428d55b4bb662da61e406b8c991933e2560f4a0c7dae4689fd62d9eacd048bcd
+  fingerprint: 428d55b4bb662da61e406b8c991933e2560f4a0c7dae4689fd62d9eacd048bcd
+  sha1: sha256:b811753db57263770aa6eb3a5c155fa348641dd69226e2f1d5bd56f6b8b4cd35
+  dependencies: []
+- name: bosh-gcscli
+  version: 69da1a443c79858a22aabe4bec6660187ece647eb037d444d3968e28d61fbf0b
+  fingerprint: 69da1a443c79858a22aabe4bec6660187ece647eb037d444d3968e28d61fbf0b
+  sha1: sha256:66eb75171c81f0e958b003472b0ce3d854c357454e9ec3296a4f98c5938029c9
+  dependencies: []
+- name: davcli
+  version: a6550af88fd931731971f48b74c382ff4f73e0814e5f4a465ae97a0af08395a7
+  fingerprint: a6550af88fd931731971f48b74c382ff4f73e0814e5f4a465ae97a0af08395a7
+  sha1: sha256:5becd6676a3ca46cf703d8ba906aca62e4c0ccc330d2e33c57af58c1f70b402f
+  dependencies: []
+- name: director
+  version: 12daf3e81e7cbff20872c60d269cd6e72946b12cc231989508efb747895ad102
+  fingerprint: 12daf3e81e7cbff20872c60d269cd6e72946b12cc231989508efb747895ad102
+  sha1: sha256:7b2ac1d3db3788d0741c9006c0e4243e72749e6f8e42b489def968a425486218
+  dependencies:
+  - libpq
+  - mysql
+  - director-ruby-4.0
+- name: director-ruby-3.4
+  version: af8985f718335bf84e17868af9073b1b50798d5377f6534bf742ac3ab64ef6dc
+  fingerprint: af8985f718335bf84e17868af9073b1b50798d5377f6534bf742ac3ab64ef6dc
+  sha1: sha256:b309fa5a1f95617a0eaa1d92c458790247b36a8844a1e3fa9b5f8b0776d140e2
+  dependencies: []
+- name: director-ruby-4.0
+  version: a9453926697ebd1aa2b3d3b337c175e513d4914ad63047f536b7ea90abd8eff0
+  fingerprint: a9453926697ebd1aa2b3d3b337c175e513d4914ad63047f536b7ea90abd8eff0
+  sha1: sha256:a100438134532447c0e47990ed552e59e0e9d239c732e63e2b26ae0d6a43362c
+  dependencies:
+  - director-rust-1-linux
+- name: director-rust-1-linux
+  version: e1caf0c2f2f9b20bbb15b45a9966e8c4cbee12a2725bfc76fc651e97f2c6b445
+  fingerprint: e1caf0c2f2f9b20bbb15b45a9966e8c4cbee12a2725bfc76fc651e97f2c6b445
+  sha1: sha256:90ae8c7d02c7da71aba7d5a3e68248a2bb74ac7cb4456926482f7e642a052c6f
+  dependencies: []
+- name: health_monitor
+  version: e260446144e4cb4f3fdd4b379be9d7cfe8ac30e158d388b2ad1b5958431f87da
+  fingerprint: e260446144e4cb4f3fdd4b379be9d7cfe8ac30e158d388b2ad1b5958431f87da
+  sha1: sha256:70a6ff790df26b5d0ded28c31ab44e2b8293b3439904dfbcaa113b69d8668177
+  dependencies:
+  - director-ruby-4.0
+- name: libpq
+  version: cc520b1baba3bf67a1ad2d277b7621f98227e885ec07231610248ab9f63cd7ae
+  fingerprint: cc520b1baba3bf67a1ad2d277b7621f98227e885ec07231610248ab9f63cd7ae
+  sha1: sha256:b6c9e61a28d372444f5f89f7dd99957df99ca73def0a27904da6cf550c4bc47b
+  dependencies: []
+- name: mysql
+  version: 40daa68652e0d5fb250bfbabbce685ca6a5c7f516b3272a91ad096ae2fe9d38a
+  fingerprint: 40daa68652e0d5fb250bfbabbce685ca6a5c7f516b3272a91ad096ae2fe9d38a
+  sha1: sha256:47dc61e90f0765f8d2b4cc1f79214b308289da7387e0b6bf106d78637137ce57
+  dependencies: []
+- name: nats
+  version: 4b1d1006ed6aff2c1fbc67e1a2495a7e516a559e82bad043e6fdf6018e31c085
+  fingerprint: 4b1d1006ed6aff2c1fbc67e1a2495a7e516a559e82bad043e6fdf6018e31c085
+  sha1: sha256:6a27a7370a64013c886fbbaafefbdffadcee3d3d09d6ab7271c0aa205be85ffd
+  dependencies:
+  - director-ruby-4.0
+- name: nginx
+  version: 4da27c4c25df65c7acea578368be003168b7ddbeba17c4ad22d7ef4206d9f7d6
+  fingerprint: 4da27c4c25df65c7acea578368be003168b7ddbeba17c4ad22d7ef4206d9f7d6
+  sha1: sha256:405cdd4d31a5ae2bab3d37ad25f84a6289935308e8e07a9998836fae78d7fa42
+  dependencies: []
+- name: postgres-13
+  version: 12398586c63c4c806902e0fad1725b920a5458c2b1699f4f541e6090339ea43b
+  fingerprint: 12398586c63c4c806902e0fad1725b920a5458c2b1699f4f541e6090339ea43b
+  sha1: sha256:50b385c77c9974cc9587ce782668f316f821c5e0e0502bd5d64ea586c50cc471
+  dependencies: []
+- name: postgres-15
+  version: d23beb14d68d50c90dd266b6c82d014aa210a5ccb80538527559f402770b6ea5
+  fingerprint: d23beb14d68d50c90dd266b6c82d014aa210a5ccb80538527559f402770b6ea5
+  sha1: sha256:f57dbd4f821e54568d10ff8b1101e922fd5fd8e389c92f86f2e3656f6029f8a3
+  dependencies: []
+- name: s3cli
+  version: 050795673dbb56deb5864c85572767b650f5c78c3b2cf2118f83f84e4eb29a56
+  fingerprint: 050795673dbb56deb5864c85572767b650f5c78c3b2cf2118f83f84e4eb29a56
+  sha1: sha256:b403682be5d6cfe41445dfac73ec0d22d5939989bfa1e34be1194ebc68d622c6
+  dependencies: []
+- name: verify_multidigest
+  version: a25dd8110858fe2159a33e80346460aa1c6ff2c6a2edf0a1607ccb706e8855ab
+  fingerprint: a25dd8110858fe2159a33e80346460aa1c6ff2c6a2edf0a1607ccb706e8855ab
+  sha1: sha256:722a96ee0bbb5df06b9181d24f64e7daf864492e62c88ef3a50cb86e641cb8db
+  dependencies: []
+license:
+  version: b0a1a1a04d5fd335d7a6d345e7f40b17a3d80b5753a0e3963a9157dc6f9ee250
+  fingerprint: b0a1a1a04d5fd335d7a6d345e7f40b17a3d80b5753a0e3963a9157dc6f9ee250
+  sha1: sha256:6ad3993b985f59c400b807d354eb3dc743f0faa0673255baa42b4437804c15cd

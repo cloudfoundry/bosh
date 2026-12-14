@@ -254,6 +254,74 @@ module Bosh::Director
           end
         end
 
+        context 'with a large number of reserved IPs (performance sentinel)' do
+          before do
+            network_spec['subnets'].first['range'] = '10.0.0.0/15'
+            network_spec['subnets'].first['gateway'] = '10.0.0.1'
+          end
+
+          # Seed reserved IPs in the upper half of the range so the low addresses
+          # stay free and allocation is dominated by scanning the reserved set,
+          # not by walking to the first gap.
+          def bulk_reserve(host_count)
+            base = cidr_ip('10.1.0.0').to_i
+            rows = (0...host_count).map do |i|
+              {
+                address_str: cidr_ip(base + i).to_s,
+                network_name: network.name,
+                instance_id: instance_model.id,
+                task_id: Bosh::Director::Config.current_job.task_id,
+                static: false,
+                created_at: Time.now,
+              }
+            end
+            Bosh::Director::Models::IpAddress.dataset.multi_insert(rows)
+          end
+
+          it 'allocates in under 10 s with 16k reserved IPs' do
+            bulk_reserve(16_000)
+
+            elapsed = Benchmark.realtime { ip_repo.allocate_dynamic_ip(reservation, subnet) }
+
+            expect(elapsed).to be < 10
+          end
+        end
+
+        context 'with a long contiguous run of reserved IPs (performance sentinel)' do
+          before do
+            network_spec['subnets'].first['range'] = '10.0.0.0/15'
+            network_spec['subnets'].first['gateway'] = '10.0.0.1'
+          end
+
+          # Seed reserved IPs contiguously from the start of the range so the
+          # allocator must walk the entire run to reach the first free address.
+          # This guards find_next_available_ip against walking the run quadratically.
+          def bulk_reserve_contiguous(host_count)
+            base = cidr_ip('10.0.0.2').to_i
+            rows = (0...host_count).map do |i|
+              {
+                address_str: cidr_ip(base + i).to_s,
+                network_name: network.name,
+                instance_id: instance_model.id,
+                task_id: Bosh::Director::Config.current_job.task_id,
+                static: false,
+                created_at: Time.now,
+              }
+            end
+            Bosh::Director::Models::IpAddress.dataset.multi_insert(rows)
+          end
+
+          it 'allocates in under 10 s past 16k contiguous reservations' do
+            bulk_reserve_contiguous(16_000)
+
+            allocated = nil
+            elapsed = Benchmark.realtime { allocated = ip_repo.allocate_dynamic_ip(reservation, subnet) }
+
+            expect(allocated).to eq(cidr_ip(cidr_ip('10.0.0.2').to_i + 16_000))
+            expect(elapsed).to be < 10
+          end
+        end
+
         it 'reserves IP as dynamic' do
           ip_repo.allocate_dynamic_ip(reservation, subnet)
 
@@ -618,6 +686,90 @@ module Bosh::Director
               ip_address = ip_repo.allocate_dynamic_ip(reservation, subnet)
               expect(ip_address).to eq(cidr_ip('10.0.133.1'))
             end
+          end
+        end
+
+        context 'when IPs are freed after a scale-down (freed-IP reuse cycle)' do
+          before do
+            network_spec['subnets'].first['range'] = '192.168.1.0/24'
+            network_spec['subnets'].first['gateway'] = '192.168.1.1'
+            network_spec['subnets'].first['reserved'] = []
+            network_spec['subnets'].first['static'] = []
+          end
+
+          def allocate_n(n, the_subnet = subnet)
+            n.times.map do
+              res = Bosh::Director::DesiredNetworkReservation.new_dynamic(instance_model, network)
+              ip_repo.allocate_dynamic_ip(res, the_subnet)
+            end
+          end
+
+          it 'reallocates freed IPs at the lowest available address' do
+            ips = allocate_n(4)
+            # .2–.5 allocated; free .2 and .3
+            ip_repo.delete(ips[0].to_s)
+            ip_repo.delete(ips[1].to_s)
+
+            new_ips = allocate_n(2)
+            expect(new_ips).to eq([cidr_ip('192.168.1.2'), cidr_ip('192.168.1.3')])
+          end
+
+          it 'reuses non-contiguous freed IPs in ascending order' do
+            ips = allocate_n(4)
+            # free .2 and .4, keeping .3 and .5
+            ip_repo.delete(ips[0].to_s)
+            ip_repo.delete(ips[2].to_s)
+
+            new_ips = allocate_n(2)
+            expect(new_ips).to eq([cidr_ip('192.168.1.2'), cidr_ip('192.168.1.4')])
+          end
+
+          it 'reuses freed IPs on both sides of a reserved block' do
+            # 192.168.1.4/30 covers .4–.7; first four allocations land at .2, .3, .8, .9
+            subnet_with_gap = ManualNetworkSubnet.parse(
+              network.name,
+              network_spec['subnets'].first.merge('reserved' => ['192.168.1.4/30']),
+              availability_zones,
+            )
+            ips = allocate_n(4, subnet_with_gap)
+            expect(ips).to eq([
+              cidr_ip('192.168.1.2'), cidr_ip('192.168.1.3'),
+              cidr_ip('192.168.1.8'), cidr_ip('192.168.1.9'),
+            ])
+
+            ip_repo.delete(ips[0].to_s)  # free .2 (before gap)
+            ip_repo.delete(ips[2].to_s)  # free .8 (after gap)
+
+            new_ips = allocate_n(2, subnet_with_gap)
+            expect(new_ips).to eq([cidr_ip('192.168.1.2'), cidr_ip('192.168.1.8')])
+          end
+
+          it 'does not reallocate a freed IP that now falls inside a newly-reserved CIDR' do
+            ips = allocate_n(4)
+            # .2–.5 allocated; free .4 (ips[2])
+            ip_repo.delete(ips[2].to_s)
+
+            # Cloud-config updated to reserve .4/30 (.4–.7) — freed .4 is now blocked
+            subnet_with_new_reserved = ManualNetworkSubnet.parse(
+              network.name,
+              network_spec['subnets'].first.merge('reserved' => ['192.168.1.4/30']),
+              availability_zones,
+            )
+            res = Bosh::Director::DesiredNetworkReservation.new_dynamic(instance_model, network)
+            next_ip = ip_repo.allocate_dynamic_ip(res, subnet_with_new_reserved)
+
+            expect(next_ip).to eq(cidr_ip('192.168.1.8'))
+          end
+
+          it 'starts from the first address in the range after all IPs are deleted' do
+            ips = allocate_n(4)
+            ips.each { |ip| ip_repo.delete(ip.to_s) }
+
+            new_ips = allocate_n(4)
+            expect(new_ips).to eq([
+              cidr_ip('192.168.1.2'), cidr_ip('192.168.1.3'),
+              cidr_ip('192.168.1.4'), cidr_ip('192.168.1.5'),
+            ])
           end
         end
 

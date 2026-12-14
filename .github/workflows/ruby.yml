@@ -11,7 +11,6 @@ jobs:
         sub_project:
         - common:parallel
         - monitor:parallel
-        - nats_sync:parallel
         - release:parallel
         - integration_support:parallel
         # ubuntu-24.04-arm runs the same specs natively on arm64.

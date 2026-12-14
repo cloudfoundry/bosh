@@ -30,8 +30,11 @@ main() {
   do-rsync bosh-director lib director
   do-rsync bosh-monitor lib health_monitor
   do-rsync bosh-monitor bin health_monitor
-  do-rsync bosh-nats-sync bin nats
-  do-rsync bosh-nats-sync lib nats
+
+  (cd "$(dirname "${BASH_SOURCE[0]}")/../src/bosh-nats-sync" && \
+    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -mod=vendor -o "${key_dir}/bosh-nats-sync" ./cmd/bosh-nats-sync)
+  rsync -Pptv -e "ssh -i $key_path" --rsync-path="sudo rsync" \
+    "${key_dir}/bosh-nats-sync" "jumpbox@192.168.56.6:/var/vcap/packages/nats/bin/bosh-nats-sync"
 
   echo "Replacing Director Version to $(version)"
 
@@ -40,7 +43,7 @@ main() {
 
   monit_cmd="/var/vcap/bosh/bin/monit"
   ssh -i "${key_path}" jumpbox@192.168.56.6 \
-    "sudo bash -c '${monit_cmd} restart director; ${monit_cmd} restart director_scheduler; ${monit_cmd} restart director_sync_dns; ${monit_cmd} restart health_monitor'"
+    "sudo bash -c '${monit_cmd} restart director; ${monit_cmd} restart director_scheduler; ${monit_cmd} restart director_sync_dns; ${monit_cmd} restart health_monitor; ${monit_cmd} restart bosh_nats_sync'"
 
   echo -n "Restarting director..."
   sleep 5

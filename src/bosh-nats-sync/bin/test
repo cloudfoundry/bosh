@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -eu -o pipefail
+
+if [[ -n "${DEBUG:-}" ]]; then
+  set -x
+fi
+
+go run github.com/onsi/ginkgo/v2/ginkgo \
+  -r -v --race \
+  --randomize-suites --randomize-all \
+  .

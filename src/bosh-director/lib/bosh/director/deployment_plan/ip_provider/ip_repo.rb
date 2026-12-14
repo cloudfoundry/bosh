@@ -96,10 +96,19 @@ module Bosh::Director::DeploymentPlan
         addresses_we_cant_allocate.delete_if { |ipaddr| ipaddr.ipv6? }
       end
 
-      addresses_we_cant_allocate.reject! do |ip|
-        addresses_we_cant_allocate.any? do |other_ip|
-          includes = other_ip.include?(ip)
-          includes && other_ip.prefix < ip.prefix
+      # Reserved IPs are mostly single-address exclusions (one /32 or /128 per
+      # NIC) alongside the occasional larger CIDR block. Drop any exclusion that
+      # is already covered by a larger (smaller-prefix) block so it does not skew
+      # allocation. A single-address entry can never contain another, so only the
+      # block entries (count > 1) are possible containers and the scan is
+      # restricted to them.
+      containing_blocks = addresses_we_cant_allocate.select { |ip| ip.count > 1 }
+      unless containing_blocks.empty?
+        addresses_we_cant_allocate.reject! do |ip|
+          containing_blocks.any? do |other_ip|
+            includes = other_ip.include?(ip)
+            includes && other_ip.prefix < ip.prefix
+          end
         end
       end
 
@@ -115,30 +124,27 @@ module Bosh::Director::DeploymentPlan
     end
 
     def find_next_available_ip(addresses_we_cant_allocate, first_range_address, prefix)
-      # Remove IPs that are below subnet range
-      filtered_ips = addresses_we_cant_allocate.sort_by { |ip| [ip.to_i, ip.prefix] }.reject { |ip| ip.to_i < first_range_address.to_i }
+      # Occupied entries sorted by address, with larger blocks ahead of the
+      # hosts they contain, and anything below the subnet range dropped.
+      occupied = addresses_we_cant_allocate.sort_by { |ip| [ip.to_i, ip.prefix] }
+                                           .reject { |ip| ip.to_i < first_range_address.to_i }
 
-      current_ip = to_ipaddr(first_range_address.to_i + 1)
-      found = false
+      candidate = to_ipaddr("#{to_ipaddr(first_range_address.to_i + 1).base_addr}/#{prefix}")
+      index = 0
 
-      while found == false
-        current_prefix = to_ipaddr("#{current_ip.base_addr}/#{prefix}")
-        filtered_ips.reject! { |ip| ip.to_range.last.to_i < current_prefix.to_i }
+      loop do
+        # occupied is sorted and the candidate only moves forward, so this
+        # pointer only advances -- walking past a long reserved run stays linear.
+        index += 1 while index < occupied.length && occupied[index].to_range.last.to_i < candidate.to_i
 
-        blocking_ip = filtered_ips.first
-        if blocking_ip&.overlaps?(current_prefix)
-          if blocking_ip.count > current_prefix.count
-            current_ip = to_ipaddr(blocking_ip.to_i + blocking_ip.count)
-          else
-            current_ip = to_ipaddr(current_ip.to_i + current_prefix.count)
-          end
-        else
-          found_cidr = current_prefix
-          found = true
-        end
+        blocker = occupied[index]
+        return candidate unless blocker&.overlaps?(candidate)
+
+        # Jump past whichever ends later: the blocking entry, or this candidate
+        # block itself (when the blocker sits inside it).
+        next_address = [blocker.to_range.last.to_i, candidate.to_range.last.to_i].max + 1
+        candidate = to_ipaddr("#{to_ipaddr(next_address).base_addr}/#{prefix}")
       end
-
-      found_cidr
     end
 
     def try_to_allocate_vip_ip(reservation, subnet)

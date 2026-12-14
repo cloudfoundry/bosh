@@ -6,6 +6,9 @@ groups:
       - bump-deps
       - bump-golang-deps
       - bump-packages
+      - bump-mariadb-connector-c
+      - bump-postgres-13
+      - bump-postgres-15
       - unit-common
       - unit-monitor
       - unit-nats-sync
@@ -14,6 +17,7 @@ groups:
       - unit-director-mysql-8
       - unit-director-postgres-13
       - unit-director-postgres-15
+      - unit-director-postgres-17
       - brats-utils
       - run-bundle-audit
       - integration-postgres
@@ -26,6 +30,10 @@ groups:
       - bats-jammy-fips
       - bats-jammy-fips-cleanup-leftovers
       - brats-acceptance-noble
+      - brats-postgres-15
+      - brats-postgres-16
+      - brats-postgres-17
+      - brats-postgres-18
       - brats-performance-noble
       - bdrats-noble
       - upgrade-postgres-noble
@@ -40,6 +48,10 @@ groups:
       - bats-noble
       - bats-noble-cleanup-leftovers
       - brats-acceptance-noble
+      - brats-postgres-15
+      - brats-postgres-16
+      - brats-postgres-17
+      - brats-postgres-18
       - brats-performance-noble
       - bdrats-noble
       - upgrade-postgres-noble
@@ -72,6 +84,7 @@ groups:
     jobs:
       - build-main-postgres-13
       - build-main-postgres-15
+      - build-main-postgres-17
       - build-main-mysql-8-0
       - build-integration
       - build-docker-cpi
@@ -96,6 +109,7 @@ jobs:
       - unit-director-mysql-8
       - unit-director-postgres-13
       - unit-director-postgres-15
+      - unit-director-postgres-17
       - run-bundle-audit
       - brats-utils
     plan:
@@ -267,6 +281,30 @@ jobs:
         privileged: true
         params:
           DB: postgresql
+          PG_VERSION: "13"
+          RAKE_TASK: spec:unit:director
+
+  - name: unit-director-postgres-17
+    public: true
+    serial: true
+    serial_groups: [ unit-director-postgres-17 ]
+    build_log_retention:
+      builds: 250
+    plan:
+      - in_parallel:
+          - get: bosh-ci
+          - get: bosh
+            passed: [ gate ]
+            trigger: true
+          - get: integration-postgres-17-image
+      - task: test-rake-task
+        file: bosh-ci/ci/tasks/test-rake-task.yml
+        image: integration-postgres-17-image
+        timeout: 2h
+        privileged: true
+        params:
+          DB: postgresql
+          PG_VERSION: "17"
           RAKE_TASK: spec:unit:director
 
   - name: unit-director-postgres-15
@@ -289,6 +327,7 @@ jobs:
         privileged: true
         params:
           DB: postgresql
+          PG_VERSION: "15"
           RAKE_TASK: spec:unit:director
 
   - name: run-bundle-audit
@@ -354,6 +393,7 @@ jobs:
         privileged: true
         params:
           DB: postgresql
+          PG_VERSION: "15"
           RAKE_TASK: spec:integration
           PARALLEL_TEST_MULTIPLY_PROCESSES: &parallel_test_multiplier "0.6"
       - put: release-details
@@ -388,6 +428,7 @@ jobs:
         privileged: true
         params:
           DB: postgresql
+          PG_VERSION: "15"
           RAKE_TASK: spec:integration
           PARALLEL_TEST_MULTIPLY_PROCESSES: *parallel_test_multiplier
           UPDATE_VM_STRATEGY: create-swap-delete
@@ -445,6 +486,7 @@ jobs:
               - unit-director-mysql-8
               - unit-director-postgres-13
               - unit-director-postgres-15
+              - unit-director-postgres-17
               - integration-mysql
               - integration-postgres
               - integration-postgres-hotswap
@@ -714,7 +756,6 @@ jobs:
     plan:
       - in_parallel:
           - get: bosh-ci
-          - get: integration-image
           - get: bosh
             passed: [ create-bosh-candidate-release-compiled-noble ]
           - get: bosh-dns-release
@@ -742,12 +783,14 @@ jobs:
               # identical across lines, so those stay anchored.
               env_name: bosh-brats-noble
               terraform_source: bosh-ci/ci/shared/brats/terraform
-              vars: &brats-terraform-vars
-                aws_access_key_id: ((brats_rds_terraform_aws_access_key.username))
-                aws_secret_access_key: ((brats_rds_terraform_aws_access_key.password))
-                database_name: brats
-                database_username: ((brats_database_user.username))
-                database_password: ((brats_database_user.password))
+              vars:
+                <<: &brats-terraform-vars
+                  aws_access_key_id: ((brats_rds_terraform_aws_access_key.username))
+                  aws_secret_access_key: ((brats_rds_terraform_aws_access_key.password))
+                  database_name: brats
+                  database_username: ((brats_database_user.username))
+                  database_password: ((brats_database_user.password))
+                job: brats-acceptance-noble
           - task: test-brats-acceptance
             file: bosh-ci/ci/shared/brats/test-acceptance.yml
             image: docker-cpi-image
@@ -775,15 +818,87 @@ jobs:
           params:
             env_name: bosh-brats-noble
             terraform_source: bosh-ci/ci/shared/brats/terraform
-            vars: *brats-terraform-vars
+            vars:
+              <<: *brats-terraform-vars
+              job: brats-acceptance-noble
             action: destroy
-          on_failure:
-            task: delete-stale-terraform-state
-            file: bosh-ci/ci/tasks/delete-stale-terraform-state.yml
-            image: integration-image
-            params:
-              GCP_JSON_KEY: ((gcp_json_key))
-              TERRAFORM_STATE_URI: gs://bosh-director-pipeline/brats-terraform/bosh-brats-noble.tfstate
+          attempts: 3
+
+  - name: brats-postgres-15
+    serial: true
+    plan:
+      - in_parallel: &brats-postgres-inputs
+          - get: bosh-ci
+          - get: bosh
+            passed: [ create-bosh-candidate-release-compiled-noble ]
+          - get: bosh-dns-release
+          - get: stemcell
+            resource: warden-stemcell-noble
+          - get: director-stemcell
+            resource: warden-stemcell-noble
+          - get: bosh-release
+            resource: bosh-candidate-release-tarballs
+            passed: [ create-bosh-candidate-release-compiled-noble ]
+          - get: bosh-candidate-release-compiled-noble
+            trigger: true
+            passed: [ create-bosh-candidate-release-compiled-noble ]
+          - get: bosh-deployment
+          - get: docker-cpi-image
+      - task: test-brats-postgres-15
+        file: bosh-ci/ci/shared/brats/test-acceptance.yml
+        image: docker-cpi-image
+        privileged: true
+        params:
+          STEMCELL_OS: ubuntu-noble
+          DIRECTOR_STEMCELL_OS: ubuntu-noble
+          PG_VERSION: "15"
+          # Run only the postgres-release specs
+          LABEL_FILTER: "postgres-release"
+
+  - name: brats-postgres-16
+    serial: true
+    plan:
+      - in_parallel: *brats-postgres-inputs
+      - task: test-brats-postgres-16
+        file: bosh-ci/ci/shared/brats/test-acceptance.yml
+        image: docker-cpi-image
+        privileged: true
+        params:
+          STEMCELL_OS: ubuntu-noble
+          DIRECTOR_STEMCELL_OS: ubuntu-noble
+          PG_VERSION: "16"
+          # Run only the postgres-release specs
+          LABEL_FILTER: "postgres-release"
+
+  - name: brats-postgres-17
+    serial: true
+    plan:
+      - in_parallel: *brats-postgres-inputs
+      - task: test-brats-postgres-17
+        file: bosh-ci/ci/shared/brats/test-acceptance.yml
+        image: docker-cpi-image
+        privileged: true
+        params:
+          STEMCELL_OS: ubuntu-noble
+          DIRECTOR_STEMCELL_OS: ubuntu-noble
+          PG_VERSION: "17"
+          # Run only the postgres-release specs
+          LABEL_FILTER: "postgres-release"
+
+  - name: brats-postgres-18
+    serial: true
+    plan:
+      - in_parallel: *brats-postgres-inputs
+      - task: test-brats-postgres-18
+        file: bosh-ci/ci/shared/brats/test-acceptance.yml
+        image: docker-cpi-image
+        privileged: true
+        params:
+          STEMCELL_OS: ubuntu-noble
+          DIRECTOR_STEMCELL_OS: ubuntu-noble
+          PG_VERSION: "18"
+          # Run only the postgres-release specs
+          LABEL_FILTER: "postgres-release"
 
   - name: brats-performance-noble
     old_name: brats-performance
@@ -1222,7 +1337,6 @@ jobs:
     plan:
       - in_parallel:
           - get: bosh-ci
-          - get: integration-image
           - get: bosh
             passed: [ create-bosh-candidate-release-compiled-resolute ]
           - get: bosh-dns-release
@@ -1248,7 +1362,9 @@ jobs:
             params:
               env_name: bosh-brats-resolute
               terraform_source: bosh-ci/ci/shared/brats/terraform
-              vars: *brats-terraform-vars
+              vars:
+                <<: *brats-terraform-vars
+                job: brats-acceptance-resolute
           - task: test-brats-acceptance
             file: bosh-ci/ci/shared/brats/test-acceptance.yml
             image: docker-cpi-image
@@ -1276,15 +1392,11 @@ jobs:
           params:
             env_name: bosh-brats-resolute
             terraform_source: bosh-ci/ci/shared/brats/terraform
-            vars: *brats-terraform-vars
+            vars:
+              <<: *brats-terraform-vars
+              job: brats-acceptance-resolute
             action: destroy
-          on_failure:
-            task: delete-stale-terraform-state
-            file: bosh-ci/ci/tasks/delete-stale-terraform-state.yml
-            image: integration-image
-            params:
-              GCP_JSON_KEY: ((gcp_json_key))
-              TERRAFORM_STATE_URI: gs://bosh-director-pipeline/brats-terraform/bosh-brats-resolute.tfstate
+          attempts: 3
 
   - name: bdrats-resolute
     plan:
@@ -1578,6 +1690,39 @@ jobs:
         params:
           image: image/image.tar
 
+  - name: build-main-postgres-17
+    public: true
+    serial: true
+    plan:
+      - get: bosh-ci-dockerfiles
+      - get: integration-image
+        trigger: true
+        params:
+          format: oci
+      - task: build-image
+        privileged: true
+        config:
+          platform: linux
+          image_resource:
+            type: registry-image
+            source:
+              repository: concourse/oci-build-task
+          inputs:
+            - name: bosh-ci-dockerfiles
+            - name: integration-image
+          outputs:
+            - name: image
+          params:
+            CONTEXT: bosh-ci-dockerfiles/ci/dockerfiles/main-postgres
+            BUILD_ARG_DB_VERSION: "17"
+            IMAGE_ARG_BASE_IMAGE: integration-image/image.tar
+          run:
+            path: build
+      - put: integration-postgres-17-image
+        no_get: true
+        params:
+          image: image/image.tar
+
   - name: build-main-postgres-15
     public: true
     serial: true
@@ -1833,7 +1978,7 @@ jobs:
       - get: bosh
       - get: golang-release
       - get: integration-image
-      - task: bump-deps
+      - task: bump-brats-deps
         file: golang-release/ci/tasks/shared/bump-deps.yml
         input_mapping:
           input_repo: bosh
@@ -1843,6 +1988,21 @@ jobs:
           SOURCE_PATH: src/brats/
       - task: lint-brats
         file: bosh-ci/ci/tasks/lint-brats.yml
+        image: integration-image
+        input_mapping:
+          bosh: bosh-out
+      - task: bump-bosh-nats-sync-deps
+        file: golang-release/ci/tasks/shared/bump-deps.yml
+        input_mapping:
+          input_repo: bosh-out
+        output_mapping:
+          output_repo: bosh-out
+        params:
+          SOURCE_PATH: src/bosh-nats-sync/
+          GO_PACKAGE: golang-1-linux
+          GOOS_LIST: linux
+      - task: test-bosh-nats-sync
+        file: bosh-ci/ci/tasks/test-bosh-nats-sync.yml
         image: integration-image
         input_mapping:
           bosh: bosh-out
@@ -1860,12 +2020,6 @@ jobs:
           - get: bosh
           - get: nginx-release
             trigger: true
-          - get: mariadb-connector-c-resource
-            trigger: true
-          - get: postgres-13-src
-            trigger: true
-          - get: postgres-15-src
-            trigger: true
           - get: ruby-release
             trigger: true
           - get: bosh-blobstore-dav
@@ -1882,6 +2036,8 @@ jobs:
             trigger: true
             params:
               globs: [ nats-server-v*-linux-amd64.tar.gz ]
+          - get: golang-release
+            trigger: true
       - task: bump-nginx-packages
         file: nginx-release/ci/shared/bump-nginx-package.yml
         image: integration-image
@@ -1896,50 +2052,16 @@ jobs:
               options:
                 credentials_source: static
                 json_key: '((gcp_json_key))'
-      - task: bump-mariadb-connector
-        file: bosh-ci/ci/tasks/bump-mariadb-connector.yml
-        image: integration-image
+      - task: bump-golang-package
+        file: golang-release/ci/tasks/shared/bump-golang-package.yml
         input_mapping:
-          bosh: bosh-out
+          input_repo: bosh-out
         output_mapping:
-          bosh: bosh-out
+          output_repo: bosh-out
         params:
           GIT_USER_NAME: *git_user_name
           GIT_USER_EMAIL: *git_user_email
-          PRIVATE_YML: |
-            blobstore:
-              options:
-                credentials_source: static
-                json_key: '((gcp_json_key))'
-      - task: bump-postgres-13-package
-        file: bosh-ci/ci/tasks/bump-postgres-packages.yml
-        image: integration-image
-        input_mapping:
-          bosh: bosh-out
-          postgres-src: postgres-13-src
-        output_mapping:
-          bosh: bosh-out
-        params:
-          GIT_USER_NAME: *git_user_name
-          GIT_USER_EMAIL: *git_user_email
-          MAJOR_VERSION: 13
-          PRIVATE_YML: |
-            blobstore:
-              options:
-                credentials_source: static
-                json_key: '((gcp_json_key))'
-      - task: bump-postgres-15-package
-        file: bosh-ci/ci/tasks/bump-postgres-packages.yml
-        image: integration-image
-        input_mapping:
-          bosh: bosh-out
-          postgres-src: postgres-15-src
-        output_mapping:
-          bosh: bosh-out
-        params:
-          GIT_USER_NAME: *git_user_name
-          GIT_USER_EMAIL: *git_user_email
-          MAJOR_VERSION: 15
+          PACKAGES: ["golang-1-linux"]
           PRIVATE_YML: |
             blobstore:
               options:
@@ -2065,6 +2187,131 @@ jobs:
           repository: bosh-out
           rebase: true
 
+  - name: bump-mariadb-connector-c
+    serial: true
+    plan:
+      - in_parallel:
+          - get: bosh-ci
+          - get: integration-image
+          - get: bosh
+          - get: mariadb-connector-c-resource
+            trigger: true
+          - get: daily
+            trigger: true
+      - try:
+          task: fetch-mariadb-connector-c-tarball
+          file: bosh-ci/ci/tasks/fetch-package-tarball.yml
+          image: integration-image
+          input_mapping:
+            package-tag: mariadb-connector-c-resource
+          output_mapping:
+            package-src: mariadb-connector-c-tarball
+          params:
+            PACKAGE: mariadb
+      - task: bump-mariadb-connector
+        file: bosh-ci/ci/tasks/bump-mariadb-connector.yml
+        image: integration-image
+        input_mapping:
+          mariadb-connector-c-resource: mariadb-connector-c-tarball
+        output_mapping:
+          bosh: bosh-out
+        params:
+          GIT_USER_NAME: *git_user_name
+          GIT_USER_EMAIL: *git_user_email
+          PRIVATE_YML: |
+            blobstore:
+              options:
+                credentials_source: static
+                json_key: '((gcp_json_key))'
+      - put: bosh
+        params:
+          repository: bosh-out
+          rebase: true
+
+  - name: bump-postgres-13
+    serial: true
+    plan:
+      - in_parallel:
+          - get: bosh-ci
+          - get: integration-image
+          - get: bosh
+          - get: postgres-13-src
+            trigger: true
+          - get: daily
+            trigger: true
+      - try:
+          task: fetch-postgres-13-tarball
+          file: bosh-ci/ci/tasks/fetch-package-tarball.yml
+          image: integration-image
+          input_mapping:
+            package-tag: postgres-13-src
+          output_mapping:
+            package-src: postgres-13-tarball
+          params:
+            PACKAGE: postgres
+      - task: bump-postgres-13-package
+        file: bosh-ci/ci/tasks/bump-postgres-packages.yml
+        image: integration-image
+        input_mapping:
+          postgres-src: postgres-13-tarball
+        output_mapping:
+          bosh: bosh-out
+        params:
+          GIT_USER_NAME: *git_user_name
+          GIT_USER_EMAIL: *git_user_email
+          MAJOR_VERSION: 13
+          PRIVATE_YML: |
+            blobstore:
+              options:
+                credentials_source: static
+                json_key: '((gcp_json_key))'
+      - put: bosh
+        params:
+          repository: bosh-out
+          rebase: true
+
+  - name: bump-postgres-15
+    serial: true
+    plan:
+      - in_parallel:
+          - get: bosh-ci
+          - get: integration-image
+          - get: bosh
+          - get: postgres-15-src
+            trigger: true
+          - get: daily
+            trigger: true
+      - try:
+          task: fetch-postgres-15-tarball
+          file: bosh-ci/ci/tasks/fetch-package-tarball.yml
+          image: integration-image
+          input_mapping:
+            package-tag: postgres-15-src
+          output_mapping:
+            package-src: postgres-15-tarball
+          params:
+            PACKAGE: postgres
+      - task: bump-postgres-15-package
+        file: bosh-ci/ci/tasks/bump-postgres-packages.yml
+        image: integration-image
+        input_mapping:
+          postgres-src: postgres-15-tarball
+        output_mapping:
+          bosh: bosh-out
+        params:
+          GIT_USER_NAME: *git_user_name
+          GIT_USER_EMAIL: *git_user_email
+          MAJOR_VERSION: 15
+          PRIVATE_YML: |
+            blobstore:
+              options:
+                credentials_source: static
+                json_key: '((gcp_json_key))'
+      - put: bosh
+        params:
+          repository: bosh-out
+          rebase: true
+
 resource_types:
   - name: terraform
     type: registry-image
@@ -2085,11 +2332,6 @@ resource_types:
       username: ((dockerhub_username))
       password: ((dockerhub_password))
 
-  - name: http-resource
-    type: registry-image
-    source:
-      repository: aequitas/http-resource
-
   - name: semver
     type: registry-image
     source:
@@ -2104,26 +2346,28 @@ resource_types:
 
 resources:
   - name: mariadb-connector-c-resource
-    type: http-resource
+    type: git
     source:
-      index: "https://mariadb.org/connector-c/all-releases/"
-      regex: '>(?P<version>3\.\d+.\d+)</a></td><td>\d{4}-\d{2}-\d{2}</td><td>Stable'
-      uri: "https://ftp.osuosl.org/pub/mariadb/connector-c-{version}/mariadb-connector-c-{version}-src.tar.gz"
+      uri: https://github.com/mariadb-corporation/mariadb-connector-c.git
+      version_type: tags
+      tag_regex: '^v3\.[0-9]+\.[0-9]+$'
+      tag_sort: version
 
   - name: postgres-13-src
-    type: http-resource
+    type: git
     source:
-      index: "https://ftp.postgresql.org/pub/source/"
-      regex: 'href="v(?P<version>13\.[0-9.]+)/"'
-      uri: "https://ftp.postgresql.org/pub/source/v{version}/postgresql-{version}.tar.gz"
+      uri: https://github.com/postgres/postgres.git
+      version_type: tags
+      tag_regex: '^REL_13_[0-9]+$'
+      tag_sort: version
 
   - name: postgres-15-src
-    type: http-resource
+    type: git
     source:
-      index: "https://ftp.postgresql.org/pub/source/"
-      regex: 'href="v(?P<version>15\.[0-9.]+)/"'
-      uri: "https://ftp.postgresql.org/pub/source/v{version}/postgresql-{version}.tar.gz"
-
+      uri: https://github.com/postgres/postgres.git
+      version_type: tags
+      tag_regex: '^REL_15_[0-9]+$'
+      tag_sort: version
 
   - name: bosh-blobstore-dav
     type: s3
@@ -2298,6 +2542,7 @@ resources:
         credentials: ((gcp_json_key))
       delete_on_failure: true
       vars:
+        pipeline: bosh-director
         project_id: ((gcp_project_id))
         gcp_credentials_json: ((gcp_json_key))
 
@@ -2420,6 +2665,14 @@ resources:
     type: registry-image
     source:
       repository: ghcr.io/cloudfoundry/bosh/main-postgres-13
+      tag: *branch_name
+      username: ((github_read_write_packages.username))
+      password: ((github_read_write_packages.password))
+
+  - name: integration-postgres-17-image
+    type: registry-image
+    source:
+      repository: ghcr.io/cloudfoundry/bosh/main-postgres-17
       tag: *branch_name
       username: ((github_read_write_packages.username))
       password: ((github_read_write_packages.password))
