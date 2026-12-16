@@ -440,7 +440,7 @@ module Bosh::Director
       private
 
       def schema_version_declared?(job_spec)
-        job_spec.fetch('schema_version_declared', job_spec.key?('schema_version'))
+        job_spec.key?('schema_version')
       end
 
       def validate_starts_after_cycles!(dependencies)

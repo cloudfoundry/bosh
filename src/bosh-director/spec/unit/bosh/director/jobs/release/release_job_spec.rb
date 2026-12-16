@@ -180,11 +180,22 @@ module Bosh::Director
           expect(template.spec['schema_version']).to eq('2.0')
         end
 
-        it 'defaults absent schema version to monit format while marking it undeclared for apply specs' do
+        it 'leaves a spec without schema_version unchanged' do
           template = update_with_manifest('name' => 'foo-job', 'templates' => {})
 
-          expect(template.spec).to include('schema_version' => '1.0', 'schema_version_declared' => false)
-          expect(template.spec['supervisor']).to eq('monit')
+          expect(template.spec).not_to include('schema_version', 'supervisor')
+        end
+
+        it 'keeps the monit requirement for v1 jobs that set a supervisor' do
+          %w[bpm none].each do |supervisor|
+            expect do
+              update_with_manifest(
+                { 'name' => 'foo-job', 'supervisor' => supervisor, 'templates' => { 'bpm.yml.erb' => 'config/bpm.yml' } },
+                { 'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" } },
+                skip_monit: true,
+              )
+            end.to raise_error(JobMissingMonit)
+          end
         end
 
         [2.0, 2.10].each do |version|

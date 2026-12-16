@@ -23,7 +23,8 @@ module Bosh::Director
 
       validate_name(job_manifest)
       validate_templates(job_manifest)
-      validate_monit if job_manifest['supervisor'] == 'monit'
+      # v1 jobs keep today's monit requirement whatever their supervisor says.
+      validate_monit if @schema_major < 2 || @supervisor == 'monit'
       validate_bpm_template(job_manifest)
       validate_bin_run_supervisor(job_manifest)
       validate_release_format(job_manifest)
@@ -116,12 +117,17 @@ module Bosh::Director
         raise ValidationInvalidValue, "Job '#{name}' schema_version '#{schema_version}' is newer than supported version '2.0'"
       end
 
-      job_manifest['schema_version'] = schema_version
-      job_manifest['schema_version_declared'] = !schema_node.nil?
       supervisor = job_manifest.key?('supervisor') ? job_manifest['supervisor'] : (major >= 2 ? 'bpm' : 'monit')
       unless %w[monit bpm none].include?(supervisor)
         raise ValidationInvalidValue, "Job '#{name}' has invalid supervisor '#{supervisor}' (expected monit, bpm, or none)"
       end
+      @schema_major = major
+      @supervisor = supervisor
+
+      # Leave specs without schema_version untouched so stored v1 specs are unchanged.
+      return if schema_node.nil?
+
+      job_manifest['schema_version'] = schema_version
       job_manifest['supervisor'] = supervisor
     end
 
@@ -140,14 +146,14 @@ module Bosh::Director
     end
 
     def validate_bpm_template(job_manifest)
-      return unless job_manifest['supervisor'] == 'bpm'
+      return unless @supervisor == 'bpm'
       unless job_manifest.fetch('templates', {}).is_a?(Hash) && job_manifest['templates'].value?('config/bpm.yml')
         raise ValidationInvalidValue, "Job '#{name}' with supervisor 'bpm' must map a template to config/bpm.yml"
       end
     end
 
     def validate_bin_run_supervisor(job_manifest)
-      return unless job_manifest['supervisor'] == 'bpm'
+      return unless @supervisor == 'bpm'
       return unless job_manifest.fetch('templates', {}).is_a?(Hash) &&
         (job_manifest['templates'].values & %w[bin/run bin/run.ps1]).any?
 
