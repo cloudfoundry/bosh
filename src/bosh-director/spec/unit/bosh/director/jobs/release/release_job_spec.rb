@@ -143,6 +143,107 @@ module Bosh::Director
         expect { release_job.update }.to_not raise_error
       end
 
+      describe 'schema version and supervisor' do
+        def update_with_manifest(manifest, template_contents = {}, options = {})
+          files = template_contents.transform_values do |contents|
+            { 'destination' => contents[:destination], 'contents' => contents[:contents] }
+          end
+          job = create_release_job('foo-job', 'monit', files, manifest: manifest, skip_monit: options[:skip_monit])
+          File.open(job_tarball_path, 'w') { |f| f.write(job) }
+          release_job.update
+        end
+
+        it 'normalizes a quoted version, defaults supervisor, and permits dual format' do
+          template = update_with_manifest(
+            { 'name' => 'foo-job', 'schema_version' => '2.0', 'templates' => { 'bpm.yml.erb' => 'config/bpm.yml' } },
+            'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" },
+          )
+
+          expect(template.spec).to include('schema_version' => '2.0', 'supervisor' => 'bpm')
+        end
+
+        it 'accepts a BPM-only job without a monit file' do
+          template = update_with_manifest(
+            { 'name' => 'foo-job', 'schema_version' => '2.0', 'templates' => { 'bpm.yml.erb' => 'config/bpm.yml' } },
+            { 'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" } },
+            skip_monit: true,
+          )
+
+          expect(template.spec['supervisor']).to eq('bpm')
+        end
+
+        it 'normalizes a bare integer schema version' do
+          template = update_with_manifest(
+            { 'name' => 'foo-job', 'schema_version' => 2, 'supervisor' => 'none', 'templates' => {} },
+          )
+
+          expect(template.spec['schema_version']).to eq('2.0')
+        end
+
+        it 'defaults absent schema version to monit format while marking it undeclared for apply specs' do
+          template = update_with_manifest('name' => 'foo-job', 'templates' => {})
+
+          expect(template.spec).to include('schema_version' => '1.0', 'schema_version_declared' => false)
+          expect(template.spec['supervisor']).to eq('monit')
+        end
+
+        [2.0, 2.10].each do |version|
+          it "rejects unquoted decimal schema version #{version} with quote guidance" do
+            expect do
+              update_with_manifest('name' => 'foo-job', 'schema_version' => version, 'templates' => {})
+            end.to raise_error(ValidationInvalidValue, /add quotes/)
+          end
+        end
+
+        it 'rejects a schema version newer than 2.0' do
+          expect do
+            update_with_manifest('name' => 'foo-job', 'schema_version' => '2.10', 'templates' => {})
+          end.to raise_error(ValidationInvalidValue, /newer than supported/)
+        end
+
+        it 'rejects unknown supervisors, bpm without a mapping, and bpm jobs with bin/run' do
+          expect { update_with_manifest('name' => 'foo-job', 'supervisor' => 'other', 'templates' => {}) }
+            .to raise_error(ValidationInvalidValue, /supervisor/)
+          expect { update_with_manifest('name' => 'foo-job', 'schema_version' => '2.0', 'templates' => {}) }
+            .to raise_error(ValidationInvalidValue, /config\/bpm.yml/)
+          expect do
+            update_with_manifest(
+              {
+                'name' => 'foo-job', 'schema_version' => '2.0',
+                'templates' => { 'run.erb' => 'bin/run', 'bpm.yml.erb' => 'config/bpm.yml' },
+              },
+              'run.erb' => { destination: 'bin/run', contents: '#!/bin/sh' },
+              'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" },
+            )
+          end.to raise_error(ValidationInvalidValue, /bin\/run/)
+        end
+
+        it 'rejects an explicitly null supervisor' do
+          expect do
+            update_with_manifest('name' => 'foo-job', 'supervisor' => nil, 'templates' => {})
+          end.to raise_error(ValidationInvalidValue, /supervisor/)
+        end
+
+        it 'accepts supervisor none without monit or bpm config' do
+          template = update_with_manifest(
+            {
+              'name' => 'foo-job', 'schema_version' => '2.0', 'supervisor' => 'none',
+              'templates' => { 'run.erb' => 'bin/run' },
+            },
+            { 'run.erb' => { destination: 'bin/run', contents: '#!/bin/sh' } },
+            skip_monit: true,
+          )
+
+          expect(template.spec['supervisor']).to eq('none')
+        end
+
+        it 'rejects a null starts_after declaration' do
+          expect do
+            update_with_manifest('name' => 'foo-job', 'starts_after' => nil, 'templates' => {})
+          end.to raise_error(ValidationInvalidValue, /starts_after.*list/)
+        end
+      end
+
       it 'saves the templates hash in the template spec' do
         job_with_interesting_templates =
           create_release_job('foo-job', 'monit', {

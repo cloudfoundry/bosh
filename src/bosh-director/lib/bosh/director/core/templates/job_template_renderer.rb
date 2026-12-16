@@ -2,6 +2,7 @@ require 'bosh/director/core/templates'
 require 'bosh/director/core/templates/rendered_job_template'
 require 'bosh/director/core/templates/rendered_file_template'
 require 'bosh/director/core/templates/template_blob_cache'
+require 'yaml'
 require 'bosh/director/formatter_helper'
 
 require 'bosh/common/template/evaluation_context'
@@ -19,6 +20,7 @@ module Bosh::Director::Core::Templates
                    link_provider_intents:,
                    dns_encoder: nil)
       @links_provided = instance_job.model.provides
+      @instance_job = instance_job
       @job_name = instance_job.name
       @release = instance_job.release
       @monit_erb = monit_erb
@@ -46,7 +48,7 @@ module Bosh::Director::Core::Templates
       original_template_context = Bosh::Common::Template::EvaluationContext.new(spec, @dns_encoder)
 
       template_context = Bosh::Director::DeepCopy.copy(original_template_context)
-      monit = monit_erb.render(template_context, @logger)
+      monit = monit_erb&.render(template_context, @logger)
 
       errors = []
 
@@ -70,12 +72,33 @@ module Bosh::Director::Core::Templates
         raise message
       end
 
+      validate_bpm_config(rendered_files)
+
       rendered_files << RenderedFileTemplate.new('.bosh/links.json', '.bosh/links.json', links_data(spec))
 
       RenderedJobTemplate.new(@job_name, monit, rendered_files)
     end
 
     private
+
+    def validate_bpm_config(rendered_files)
+      return unless @instance_job.model.spec['supervisor'] == 'bpm'
+
+      template = rendered_files.find { |file| file.dest_filepath == 'config/bpm.yml' }
+      return unless template
+
+      config = YAML.safe_load(template.contents)
+      processes = config.is_a?(Hash) && config['processes']
+      unless processes.is_a?(Array) && !processes.empty? && processes.all? { |process| process.is_a?(Hash) && process['name'].is_a?(String) && !process['name'].empty? }
+        raise Bosh::Director::ValidationInvalidValue, "Rendered config/bpm.yml for job '#{@job_name}' must contain processes with names"
+      end
+      names = processes.map { |process| process['name'] }
+      if names.uniq.length != names.length
+        raise Bosh::Director::ValidationInvalidValue, "Rendered config/bpm.yml for job '#{@job_name}' contains duplicate process names"
+      end
+    rescue Psych::Exception => e
+      raise Bosh::Director::ValidationInvalidValue, "Rendered config/bpm.yml for job '#{@job_name}' is invalid YAML: #{e.message}"
+    end
 
     def namespace_links_to_current_job(spec)
       return nil if spec.nil?

@@ -31,6 +31,20 @@ module Bosh::Director::Core::Templates
 
         expect(template.template_hash).to eq('the hexdigest')
       end
+
+      it 'includes rendered BPM template content in the hash' do
+        one = described_class.new('job', nil, [RenderedFileTemplate.new('bpm.yml.erb', 'config/bpm.yml', 'processes: []')])
+        two = described_class.new('job', nil, [RenderedFileTemplate.new('bpm.yml.erb', 'config/bpm.yml', 'processes: [changed]')])
+
+        expect(one.template_hash).not_to eq(two.template_hash)
+      end
+
+      it 'keeps the monit-only hash unchanged when monit is absent instead of empty' do
+        with_empty_monit = described_class.new('job', '', unordered_templates)
+        without_monit = described_class.new('job', nil, unordered_templates)
+
+        expect(without_monit.template_hash).to eq(with_empty_monit.template_hash)
+      end
     end
   end
 end

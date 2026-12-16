@@ -14,11 +14,12 @@ module Bosh::Director::Core::Templates
         rendered_job_templates.each do |rendered_job_template|
           job_name = rendered_job_template.name
 
-          monit_content = rendered_job_template.monit
-          monit_path = File.join(job_name, 'monit')
+          unless rendered_job_template.monit.nil?
+            monit_path = File.join(job_name, 'monit')
 
-          tar.add_file monit_path, CREATED_FILES_PERMISSIONS do |file|
-            file.write(monit_content)
+            tar.add_file monit_path, CREATED_FILES_PERMISSIONS do |file|
+              file.write(rendered_job_template.monit)
+            end
           end
 
           rendered_job_template.templates.each do |rendered_file_template|
