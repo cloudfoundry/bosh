@@ -648,8 +648,8 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
         described_class.new(name: 'group', stemcell: nil, logger: double, jobs: [job_a, job_b, job_c])
       end
 
-      it 'resolves colocated BPM jobs and omits absent and Monit jobs' do
-        expect(group.spec['templates'].map { |job| job['starts_after'] }).to eq([['job-b'], [], nil])
+      it 'passes starts_after as declared for the agent to resolve' do
+        expect(group.spec['templates'].map { |job| job['starts_after'] }).to eq([['job-b', 'job-c', 'missing'], [], nil])
         expect(group.spec['templates'].first).to include('schema_version' => '2.0', 'supervisor' => 'bpm')
       end
 
@@ -659,6 +659,12 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
         )
 
         expect { group.spec }.to raise_error(Bosh::Director::ValidationInvalidValue, /starts_after.*cycle/i)
+      end
+
+      it 'ignores cycles through absent or Monit jobs' do
+        allow(job_c_model).to receive(:spec).and_return('starts_after' => ['job-a'])
+
+        expect { group.spec }.not_to raise_error
       end
     end
   end

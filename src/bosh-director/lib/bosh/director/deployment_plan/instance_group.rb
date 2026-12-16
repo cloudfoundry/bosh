@@ -253,7 +253,8 @@ module Bosh::Director
           if schema_version_declared?(job_spec)
             job_entry['supervisor'] = job_spec['supervisor']
             job_entry['schema_version'] = job_spec['schema_version']
-            job_entry['starts_after'] = resolved_starts_after[job.name]
+            # Passed as declared; the agent resolves it. The cycle check above only fails deploys early.
+            job_entry['starts_after'] = Array(job_spec['starts_after'])
           end
           result['templates'] << job_entry
         end
