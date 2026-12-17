@@ -30,7 +30,7 @@ module Bosh::Director
         },
         {
           filename: '20261217120000_add_agent_features_to_stemcells.rb',
-          sha1: '7d3558572b141251c8080da377226096d6ad0f7c',
+          sha1: '56e0b3b4bc92b46ab3085e0f5be84e5380198fe2',
         },
       ]
     end
