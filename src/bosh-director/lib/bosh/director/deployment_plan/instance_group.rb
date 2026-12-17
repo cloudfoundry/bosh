@@ -323,6 +323,24 @@ module Bosh::Director
         end
       end
 
+      def validate_systemd_jobs_supported_by_stemcell!
+        return if stemcell.agent_features.include?('systemd-jobs')
+
+        jobs.each do |job|
+          job_spec = job.model.spec
+          next unless schema_version_declared?(job_spec)
+          next unless job_spec.fetch('supervisor', 'bpm') == 'bpm'
+          next unless job_spec['has_monit_file'] == false
+
+          raise JobRequiresStemcellAgentFeature,
+                "Job '#{job.name}' in instance group '#{@name}' has no monit file and is supervised by bpm, " \
+                "so its stemcell must declare the 'systemd-jobs' agent feature " \
+                '(a Resolute stemcell with an agent that supports systemd-supervised jobs), ' \
+                "but stemcell '#{stemcell.desc}' does not. " \
+                'Use a newer stemcell, or re-upload a newer stemcell if it was uploaded before agent features were recorded.'
+        end
+      end
+
       def validate_package_names_do_not_collide!
         releases_by_package_names = {}
 

@@ -452,6 +452,70 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
     end
   end
 
+  describe '#validate_systemd_jobs_supported_by_stemcell!' do
+    let(:stemcell_features) { [] }
+    let(:stemcell) do
+      FactoryBot.create(:models_stemcell, name: 'linux', version: '250.4', agent_features: stemcell_features)
+      new_stemcell = FactoryBot.build(:deployment_plan_stemcell, name: 'linux', os: 'linux', version: '250.4')
+      new_stemcell.add_stemcell_models
+      new_stemcell
+    end
+    let(:job_spec) { { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => false } }
+    let(:job_model) { instance_double(Bosh::Director::Models::Template, spec: job_spec) }
+    let(:job) { instance_double(Bosh::Director::DeploymentPlan::Job, name: 'web', model: job_model) }
+    let(:group) do
+      Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job])
+    end
+
+    it 'refuses a monit-less bpm job on a stemcell without the systemd-jobs feature' do
+      expect { group.validate_systemd_jobs_supported_by_stemcell! }.to raise_error(
+        Bosh::Director::JobRequiresStemcellAgentFeature,
+        /Job 'web' in instance group 'web-group' has no monit file and is supervised by bpm.*'systemd-jobs' agent feature.*stemcell 'linux\/250\.4'.*re-upload a newer stemcell/m,
+      )
+    end
+
+    context 'when the stemcell declares systemd-jobs' do
+      let(:stemcell_features) { ['systemd-jobs'] }
+
+      it 'allows the job' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+      end
+    end
+
+    context 'when the bpm job also ships a monit file (dual format)' do
+      let(:job_spec) { { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true } }
+
+      it 'allows the job on a stemcell without the feature' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+      end
+    end
+
+    context 'when the job is v1' do
+      let(:job_spec) { {} }
+
+      it 'allows the job' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+      end
+    end
+
+    context 'when the v2 job defaults its supervisor to bpm' do
+      let(:job_spec) { { 'schema_version' => '2.0', 'has_monit_file' => false } }
+
+      it 'refuses the job' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
+      end
+    end
+
+    context 'when the job has supervisor none or monit' do
+      %w[none monit].each do |supervisor|
+        it "allows supervisor #{supervisor}" do
+          allow(job_model).to receive(:spec).and_return('schema_version' => '2.0', 'supervisor' => supervisor, 'has_monit_file' => false)
+          expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+        end
+      end
+    end
+  end
+
   describe '#validate_exported_from_matches_stemcell!' do
     context 'when jobs have no exported_from' do
       it 'does not raise an error' do

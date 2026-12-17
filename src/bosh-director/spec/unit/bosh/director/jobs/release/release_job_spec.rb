@@ -159,7 +159,7 @@ module Bosh::Director
             'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" },
           )
 
-          expect(template.spec).to include('schema_version' => '2.0', 'supervisor' => 'bpm')
+          expect(template.spec).to include('schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true)
         end
 
         it 'accepts a BPM-only job without a monit file' do
@@ -170,6 +170,7 @@ module Bosh::Director
           )
 
           expect(template.spec['supervisor']).to eq('bpm')
+          expect(template.spec['has_monit_file']).to eq(false)
         end
 
         it 'normalizes a bare integer schema version' do
@@ -183,7 +184,7 @@ module Bosh::Director
         it 'leaves a spec without schema_version unchanged' do
           template = update_with_manifest('name' => 'foo-job', 'templates' => {})
 
-          expect(template.spec).not_to include('schema_version', 'supervisor')
+          expect(template.spec).not_to include('schema_version', 'supervisor', 'has_monit_file')
         end
 
         it 'keeps the monit requirement for v1 jobs that set a supervisor' do

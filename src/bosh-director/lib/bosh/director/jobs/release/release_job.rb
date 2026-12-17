@@ -20,6 +20,8 @@ module Bosh::Director
 
       job_manifest = load_manifest
       normalize_release_format(job_manifest)
+      # Same test the template loader uses to decide whether a job renders a monit file.
+      job_manifest['has_monit_file'] = File.file?(File.join(job_dir, 'monit')) if job_manifest.key?('schema_version')
 
       validate_name(job_manifest)
       validate_templates(job_manifest)

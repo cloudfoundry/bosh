@@ -186,6 +186,7 @@ module Bosh::Director
 
       @deployment_plan.instance_groups.each(&:validate_package_names_do_not_collide!)
       @deployment_plan.instance_groups.each(&:validate_exported_from_matches_stemcell!)
+      @deployment_plan.instance_groups.each(&:validate_systemd_jobs_supported_by_stemcell!)
     end
 
     # Binds properties for all templates in the deployment
