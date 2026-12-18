@@ -40,6 +40,9 @@ module Bosh::Director::Core::Templates
 
       spec = namespace_links_to_current_job(spec)
 
+      job_supervisors = spec.delete('job_supervisors')
+      spec['supervisor'] = job_supervisors[@job_name] if job_supervisors
+
       spec['release'] = {
         'name' => @release.name,
         'version' => @release.version

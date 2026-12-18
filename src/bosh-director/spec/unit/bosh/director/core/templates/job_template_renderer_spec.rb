@@ -134,6 +134,28 @@ module Bosh::Director::Core::Templates
         end
       end
 
+      context 'when the spec carries the effective supervisor of each job' do
+        let(:spec) do
+          { 'index' => 1, 'job' => { 'name' => 'fake-instance-group-name' }, 'job_supervisors' => { 'fake-job-name' => 'bpm', 'other-job' => 'monit' } }
+        end
+
+        it "exposes only this job's supervisor to templates as spec.supervisor" do
+          allow(Bosh::Common::Template::EvaluationContext).to receive(:new).and_call_original
+
+          job_template_renderer.render(spec)
+
+          expect(Bosh::Common::Template::EvaluationContext).to have_received(:new) do |template_spec, _dns_encoder|
+            expect(template_spec['supervisor']).to eq('bpm')
+            expect(template_spec).not_to have_key('job_supervisors')
+          end
+        end
+
+        it 'does not modify the spec passed in' do
+          job_template_renderer.render(spec)
+          expect(spec['job_supervisors']).to eq('fake-job-name' => 'bpm', 'other-job' => 'monit')
+        end
+      end
+
       context 'when template has local properties' do
         let(:spec) do
           {

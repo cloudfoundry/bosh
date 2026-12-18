@@ -323,6 +323,10 @@ module Bosh::Director
         nil
       end
 
+      def effective_supervisors(_az_name)
+        {}
+      end
+
       def lifecycle
         nil
       end
