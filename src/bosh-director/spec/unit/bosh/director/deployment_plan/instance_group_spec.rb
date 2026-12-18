@@ -499,6 +499,49 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
       end
     end
 
+    context 'with a real AZCloudFactory built from the cloud config and CPI config' do
+      let(:deployment_model) do
+        deployment = FactoryBot.create(:models_deployment, name: 'az-gate')
+        FactoryBot.create(:models_variable_set, deployment: deployment)
+        deployment
+      end
+      let(:cloud_factory) { Bosh::Director::AZCloudFactory.create_with_latest_configs(deployment_model) }
+      let(:az_group) do
+        Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job], availability_zones: ['z1'])
+      end
+      let(:stemcell) do
+        FactoryBot.create(:models_stemcell, name: 'linux-a', operating_system: 'linux', version: '250.4', cpi: 'cpi-name1', agent_features: features_for_cpi1)
+        FactoryBot.create(:models_stemcell, name: 'linux-b', operating_system: 'linux', version: '250.4', cpi: 'cpi-name2', agent_features: [])
+        result = FactoryBot.build(:deployment_plan_stemcell, name: nil, os: 'linux', version: '250.4')
+        result.add_stemcell_models
+        result
+      end
+      let(:features_for_cpi1) { [] }
+
+      before do
+        FactoryBot.create(:models_config_cpi, content: YAML.dump(SharedSupport::DeploymentManifestHelper.multi_cpi_config))
+        FactoryBot.create(
+          :models_config_cloud,
+          content: YAML.dump('azs' => [{ 'name' => 'z1', 'cpi' => 'cpi-name1' }, { 'name' => 'z2', 'cpi' => 'cpi-name2' }]),
+        )
+      end
+
+      it 'refuses when the stemcell for the AZ CPI lacks systemd-jobs' do
+        expect { az_group.validate_systemd_jobs_supported_by_stemcell!(cloud_factory) }.to raise_error(
+          Bosh::Director::JobRequiresStemcellAgentFeature,
+          /Job 'web' in instance group 'web-group' has no monit file.*'systemd-jobs' agent feature/m,
+        )
+      end
+
+      context 'when the stemcell for the AZ CPI declares systemd-jobs' do
+        let(:features_for_cpi1) { ['systemd-jobs'] }
+
+        it 'allows the job' do
+          expect { az_group.validate_systemd_jobs_supported_by_stemcell!(cloud_factory) }.not_to raise_error
+        end
+      end
+    end
+
     context 'when the bpm job also ships a monit file (dual format)' do
       let(:job_spec) { { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true } }
 
