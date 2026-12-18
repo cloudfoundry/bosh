@@ -85,7 +85,7 @@ module Bosh::Director::Core::Templates
       job_spec = @instance_job.model.spec
       return unless job_spec.key?('schema_version') && job_spec['supervisor'] == 'bpm'
 
-      template = rendered_files.find { |file| file.dest_filepath == 'config/bpm.yml' }
+      template = rendered_files.find { |file| Pathname.new(file.dest_filepath.to_s).cleanpath.to_s == 'config/bpm.yml' }
       return unless template
 
       config = YAML.safe_load(template.contents, aliases: true)

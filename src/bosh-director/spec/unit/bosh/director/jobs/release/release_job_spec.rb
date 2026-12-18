@@ -251,6 +251,25 @@ module Bosh::Director
           end.to raise_error(ValidationInvalidValue, /bin\/run/)
         end
 
+        it 'compares bpm template destinations as rendered paths' do
+          template = update_with_manifest(
+            { 'name' => 'foo-job', 'schema_version' => '2.0', 'templates' => { 'bpm.yml.erb' => './config/bpm.yml' } },
+            'bpm.yml.erb' => { destination: './config/bpm.yml', contents: "processes:\n- name: app\n" },
+          )
+          expect(template.spec).to include('supervisor' => 'bpm')
+
+          expect do
+            update_with_manifest(
+              {
+                'name' => 'foo-job', 'schema_version' => '2.0',
+                'templates' => { 'run.erb' => './bin/run', 'bpm.yml.erb' => 'config/bpm.yml' },
+              },
+              'run.erb' => { destination: './bin/run', contents: '#!/bin/sh' },
+              'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" },
+            )
+          end.to raise_error(ValidationInvalidValue, /bin\/run/)
+        end
+
         it 'rejects an explicitly null supervisor' do
           expect do
             update_with_manifest('name' => 'foo-job', 'supervisor' => nil, 'templates' => {})

@@ -157,17 +157,24 @@ module Bosh::Director
 
     def validate_bpm_template(job_manifest)
       return unless @supervisor == 'bpm'
-      unless job_manifest.fetch('templates', {}).is_a?(Hash) && job_manifest['templates'].value?('config/bpm.yml')
-        raise ValidationInvalidValue, "Job '#{name}' with supervisor 'bpm' must map a template to config/bpm.yml"
-      end
+      return if template_destinations(job_manifest).include?('config/bpm.yml')
+
+      raise ValidationInvalidValue, "Job '#{name}' with supervisor 'bpm' must map a template to config/bpm.yml"
     end
 
     def validate_bin_run_supervisor(job_manifest)
       return unless @supervisor == 'bpm'
-      return unless job_manifest.fetch('templates', {}).is_a?(Hash) &&
-        (job_manifest['templates'].values & %w[bin/run bin/run.ps1]).any?
+      return unless (template_destinations(job_manifest) & %w[bin/run bin/run.ps1]).any?
 
       raise ValidationInvalidValue, "Job '#{name}' cannot use supervisor 'bpm' with a bin/run template"
+    end
+
+    # Destinations as rendered: './config/bpm.yml' is written to config/bpm.yml.
+    def template_destinations(job_manifest)
+      templates = job_manifest.fetch('templates', {})
+      return [] unless templates.is_a?(Hash)
+
+      templates.values.map { |destination| Pathname.new(destination.to_s).cleanpath.to_s }
     end
 
     def validate_name(job_manifest)
