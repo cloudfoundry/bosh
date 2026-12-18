@@ -186,7 +186,10 @@ module Bosh::Director
 
       @deployment_plan.instance_groups.each(&:validate_package_names_do_not_collide!)
       @deployment_plan.instance_groups.each(&:validate_exported_from_matches_stemcell!)
-      @deployment_plan.instance_groups.each(&:validate_systemd_jobs_supported_by_stemcell!)
+      cloud_factory = AZCloudFactory.create_with_latest_configs(@deployment_plan.model)
+      @deployment_plan.instance_groups.each do |instance_group|
+        instance_group.validate_systemd_jobs_supported_by_stemcell!(cloud_factory)
+      end
     end
 
     # Binds properties for all templates in the deployment

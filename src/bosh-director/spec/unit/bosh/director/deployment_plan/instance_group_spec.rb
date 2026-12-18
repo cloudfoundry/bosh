@@ -493,12 +493,9 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
 
       it 'checks the model selected for each availability zone' do
         group = Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job], availability_zones: ['az1'])
-        factory = double('cloud factory')
-        allow(Bosh::Director::CloudFactory).to receive(:create).and_return(factory)
-        allow(factory).to receive(:get_name_for_az).with('az1').and_return('vsphere')
-        allow(factory).to receive(:get_cpi_aliases).with('vsphere').and_return(['vsphere'])
+        factory = instance_double(Bosh::Director::AZCloudFactory, get_name_for_az: 'vsphere', get_cpi_aliases: ['vsphere'])
 
-        expect { group.validate_systemd_jobs_supported_by_stemcell! }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
+        expect { group.validate_systemd_jobs_supported_by_stemcell!(factory) }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
       end
     end
 

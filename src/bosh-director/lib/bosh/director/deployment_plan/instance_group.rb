@@ -323,14 +323,13 @@ module Bosh::Director
         end
       end
 
-      def validate_systemd_jobs_supported_by_stemcell!
+      def validate_systemd_jobs_supported_by_stemcell!(cloud_factory = nil)
         bpm_jobs = jobs.select do |job|
           job_spec = job.model.spec
           schema_version_declared?(job_spec) && job_spec.fetch('supervisor', 'bpm') == 'bpm' && job_spec['has_monit_file'] == false
         end
         return if bpm_jobs.empty?
 
-        cloud_factory = CloudFactory.create
         zones = availability_zones.empty? ? [nil] : availability_zones
         return if zones.all? { |az| stemcell.model_for_az(az, cloud_factory).agent_features.include?('systemd-jobs') }
 
