@@ -33,7 +33,10 @@ module Bosh::Director
           'properties_need_filtering' => true,
           'dns_domain_name' => Config.root_domain,
           'address' => instance_plan.network_address,
-          'update' => instance_group.update_spec
+          'update' => instance_group.update_spec,
+          'job_supervisors' => instance_group.effective_supervisors(instance.availability_zone_name) do
+            AZCloudFactory.create_with_latest_configs(instance.model.deployment)
+          end,
         }
 
 
@@ -121,7 +124,8 @@ module Bosh::Director
           'dns_domain_name',
           'persistent_disk',
           'address',
-          'ip'
+          'ip',
+          'job_supervisors'
         ]
 
         whitelisted_link_spec_keys = [

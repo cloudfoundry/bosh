@@ -231,6 +231,7 @@ module Bosh::Director
             networks: [instance_group_network],
           )
           allow(instance_group).to receive(:validate_package_names_do_not_collide!)
+          allow(instance_group).to receive(:validate_systemd_jobs_supported_by_stemcell!)
 
           instance_group
         end
@@ -250,6 +251,13 @@ module Bosh::Director
         it 'validates the instance_groups' do
           expect(instance_group_1).to receive(:validate_package_names_do_not_collide!).once
           expect(instance_group_2).to receive(:validate_package_names_do_not_collide!).once
+
+          assembler.bind_models
+        end
+
+        it 'validates that monit-less jobs run on stemcells with the systemd-jobs agent feature' do
+          expect(instance_group_1).to receive(:validate_systemd_jobs_supported_by_stemcell!).once
+          expect(instance_group_2).to receive(:validate_systemd_jobs_supported_by_stemcell!).once
 
           assembler.bind_models
         end

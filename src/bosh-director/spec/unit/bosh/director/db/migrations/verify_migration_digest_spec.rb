@@ -28,6 +28,10 @@ module Bosh::Director
           filename: '20250623223600_add_dynamic_disks.rb',
           sha1: '25e2bb3567fbc1c853b078920989699bca95277d',
         },
+        {
+          filename: '20261217120000_add_agent_features_to_stemcells.rb',
+          sha1: '56e0b3b4bc92b46ab3085e0f5be84e5380198fe2',
+        },
       ]
     end
 

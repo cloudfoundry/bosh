@@ -40,6 +40,18 @@ module Bosh::Director::Core::Templates
         expect(File.read(File.join(tmpdir, 'job-template-name', 'bin', 'script-filename'))).to eq('script file contents')
         expect(File.read(File.join(tmpdir, 'job-template-name', 'config', 'with', 'deeper', 'path', 'filename.cfg'))).to eq('config file contents')
       end
+
+      it 'omits the monit file when monit is absent' do
+        bpm_job = instance_double(
+          'Bosh::Director::Core::Templates::RenderedJobTemplate',
+          name: 'bpm-job', monit: nil, templates: [rendered_file_template],
+        )
+
+        rendered_templates_writer.write([bpm_job], tmpdir)
+
+        expect(File).not_to exist(File.join(tmpdir, 'bpm-job', 'monit'))
+        expect(File.read(File.join(tmpdir, 'bpm-job', 'bin', 'script-filename'))).to eq('script file contents')
+      end
     end
   end
 end

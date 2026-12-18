@@ -68,6 +68,7 @@ module Bosh::Director
           @cloud_properties = safe_property(stemcell_manifest, 'cloud_properties', class: Hash, optional: true)
           @sha1 = safe_property(stemcell_manifest, 'sha1', class: String)
           @api_version = safe_property(stemcell_manifest, 'api_version', class: Integer, optional: true)
+          @agent_features = safe_property(stemcell_manifest, 'agent_features', class: Array, optional: true, default: [])
 
           logger.info("Found stemcell image '#{@name}/#{@version}', " \
                       "cloud properties are #{@cloud_properties.inspect}")
@@ -105,10 +106,13 @@ module Bosh::Director
                 stemcell.sha1 = @sha1
                 stemcell.cpi = cpi
                 stemcell.api_version = @api_version
+                stemcell.agent_features = @agent_features
               end
             end
 
             needs_upload = @fix || !stemcell.cid
+            features_changed = stemcell.agent_features != @agent_features
+            stemcell.agent_features = @agent_features
             upload_suffix = ' (already exists, skipped)' unless needs_upload
             track_and_log("Uploading stemcell #{@name}/#{@version} to the cloud#{cpi_suffix}#{upload_suffix}") do
               if needs_upload
@@ -121,7 +125,7 @@ module Bosh::Director
             end
 
             track_and_log("Save stemcell #{@name}/#{@version} (#{stemcell.cid})#{cpi_suffix}#{upload_suffix}") do
-              if needs_upload
+              if needs_upload || features_changed
                 stemcell.save
               else
                 logger.info("Skipping stemcell save, already exists#{cpi_suffix}")

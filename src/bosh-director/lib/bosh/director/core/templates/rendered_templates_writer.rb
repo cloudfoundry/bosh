@@ -8,8 +8,10 @@ module Bosh::Director::Core::Templates
         job_template_dir = File.join(output_dir, job_template.name)
         Dir.mkdir(job_template_dir)
 
-        File.open(File.join(job_template_dir, 'monit'), 'w') do |f|
-          f.write(job_template.monit)
+        unless job_template.monit.nil?
+          File.open(File.join(job_template_dir, 'monit'), 'w') do |f|
+            f.write(job_template.monit)
+          end
         end
 
         job_template.templates.each do |file_template|

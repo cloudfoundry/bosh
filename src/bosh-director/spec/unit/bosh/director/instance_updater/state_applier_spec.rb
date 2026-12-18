@@ -45,6 +45,7 @@ module Bosh::Director
         compilation?: false,
         jobs: [],
         update_spec: update_config.to_hash,
+        effective_supervisors: {},
         properties: {},
         vm_resources: DeploymentPlan::VmResources.new('cpu' => 1, 'ephemeral_disk_size' => 1, 'ram' => 1),
         lifecycle: DeploymentPlan::InstanceGroup::DEFAULT_LIFECYCLE_PROFILE,
