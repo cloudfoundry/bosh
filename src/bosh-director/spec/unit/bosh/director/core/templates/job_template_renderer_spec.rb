@@ -86,7 +86,7 @@ module Bosh::Director::Core::Templates
       end
 
       context 'when rendering a BPM job' do
-        let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided, spec: { 'supervisor' => 'bpm' }) }
+        let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided, spec: { 'schema_version' => '2.0', 'supervisor' => 'bpm' }) }
         let(:source_erb) do
           instance_double(
             'Bosh::Director::Core::Templates::SourceErb',
@@ -115,6 +115,22 @@ module Bosh::Director::Core::Templates
           allow(source_erb).to receive(:render).and_return("processes:\n- executable: /bin/app\n")
           expect { job_template_renderer.render(spec) }
             .to raise_error(Bosh::Director::ValidationInvalidValue, /processes with names/)
+        end
+
+        it 'accepts YAML aliases in the rendered BPM configuration' do
+          allow(source_erb).to receive(:render).and_return("shared: &shared\n  A: B\nprocesses:\n- name: app\n  env: *shared\n")
+          expect { job_template_renderer.render(spec) }.not_to raise_error
+        end
+      end
+
+      context 'when an unversioned job has a BPM supervisor value' do
+        let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided, spec: { 'supervisor' => 'bpm' }) }
+        let(:source_erb) do
+          instance_double('Bosh::Director::Core::Templates::SourceErb', src_filepath: 'bpm.yml.erb', dest_filepath: 'config/bpm.yml', render: "processes: [\n")
+        end
+
+        it 'does not validate the unused BPM configuration' do
+          expect { job_template_renderer.render(spec) }.not_to raise_error
         end
       end
 

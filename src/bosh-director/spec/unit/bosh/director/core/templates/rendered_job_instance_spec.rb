@@ -49,11 +49,11 @@ module Bosh::Director::Core::Templates
         expect(instance.configuration_hash).to eq('c40a2263b628f1454eeab6d482a4c86c4d83eb53')
       end
 
-      it 'keeps configuration hashes unchanged when an empty monit file is absent' do
+      it 'distinguishes an absent monit file from an empty monit file' do
         with_empty_monit = RenderedJobInstance.new([RenderedJobTemplate.new('job', '', [])])
         without_monit = RenderedJobInstance.new([RenderedJobTemplate.new('job', nil, [])])
 
-        expect(without_monit.configuration_hash).to eq(with_empty_monit.configuration_hash)
+        expect(without_monit.configuration_hash).not_to eq(with_empty_monit.configuration_hash)
       end
 
       context 'when template has empty files' do

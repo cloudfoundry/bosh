@@ -324,21 +324,23 @@ module Bosh::Director
       end
 
       def validate_systemd_jobs_supported_by_stemcell!
-        return if stemcell.agent_features.include?('systemd-jobs')
-
-        jobs.each do |job|
+        bpm_jobs = jobs.select do |job|
           job_spec = job.model.spec
-          next unless schema_version_declared?(job_spec)
-          next unless job_spec.fetch('supervisor', 'bpm') == 'bpm'
-          next unless job_spec['has_monit_file'] == false
-
-          raise JobRequiresStemcellAgentFeature,
-                "Job '#{job.name}' in instance group '#{@name}' has no monit file and is supervised by bpm, " \
-                "so its stemcell must declare the 'systemd-jobs' agent feature " \
-                '(a Resolute stemcell with an agent that supports systemd-supervised jobs), ' \
-                "but stemcell '#{stemcell.desc}' does not. " \
-                'Use a newer stemcell, or re-upload a newer stemcell if it was uploaded before agent features were recorded.'
+          schema_version_declared?(job_spec) && job_spec.fetch('supervisor', 'bpm') == 'bpm' && job_spec['has_monit_file'] == false
         end
+        return if bpm_jobs.empty?
+
+        cloud_factory = CloudFactory.create
+        zones = availability_zones.empty? ? [nil] : availability_zones
+        return if zones.all? { |az| stemcell.model_for_az(az, cloud_factory).agent_features.include?('systemd-jobs') }
+
+        job = bpm_jobs.first
+        raise JobRequiresStemcellAgentFeature,
+              "Job '#{job.name}' in instance group '#{@name}' has no monit file and is supervised by bpm, " \
+              "so its stemcell must declare the 'systemd-jobs' agent feature " \
+              '(a Resolute stemcell with an agent that supports systemd-supervised jobs), ' \
+              "but stemcell '#{stemcell.desc}' does not. " \
+              'Use a newer stemcell, or re-upload a newer stemcell if it was uploaded before agent features were recorded.'
       end
 
       def validate_package_names_do_not_collide!

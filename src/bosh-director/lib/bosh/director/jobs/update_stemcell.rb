@@ -111,6 +111,8 @@ module Bosh::Director
             end
 
             needs_upload = @fix || !stemcell.cid
+            features_changed = stemcell.agent_features != @agent_features
+            stemcell.agent_features = @agent_features
             upload_suffix = ' (already exists, skipped)' unless needs_upload
             track_and_log("Uploading stemcell #{@name}/#{@version} to the cloud#{cpi_suffix}#{upload_suffix}") do
               if needs_upload
@@ -123,7 +125,7 @@ module Bosh::Director
             end
 
             track_and_log("Save stemcell #{@name}/#{@version} (#{stemcell.cid})#{cpi_suffix}#{upload_suffix}") do
-              if needs_upload
+              if needs_upload || features_changed
                 stemcell.save
               else
                 logger.info("Skipping stemcell save, already exists#{cpi_suffix}")

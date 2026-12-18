@@ -482,6 +482,26 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
       end
     end
 
+    context 'when CPI-specific stemcell rows have different agent features' do
+      let(:stemcell) do
+        FactoryBot.create(:models_stemcell, name: 'aws-linux', operating_system: 'linux', version: '250.4', cpi: 'aws', agent_features: ['systemd-jobs'])
+        FactoryBot.create(:models_stemcell, name: 'vsphere-linux', operating_system: 'linux', version: '250.4', cpi: 'vsphere', agent_features: [])
+        result = FactoryBot.build(:deployment_plan_stemcell, name: nil, os: 'linux', version: '250.4')
+        result.add_stemcell_models
+        result
+      end
+
+      it 'checks the model selected for each availability zone' do
+        group = Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job], availability_zones: ['az1'])
+        factory = double('cloud factory')
+        allow(Bosh::Director::CloudFactory).to receive(:create).and_return(factory)
+        allow(factory).to receive(:get_name_for_az).with('az1').and_return('vsphere')
+        allow(factory).to receive(:get_cpi_aliases).with('vsphere').and_return(['vsphere'])
+
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
+      end
+    end
+
     context 'when the bpm job also ships a monit file (dual format)' do
       let(:job_spec) { { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true } }
 

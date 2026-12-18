@@ -142,6 +142,44 @@ describe Bosh::Director::Jobs::UpdateStemcell do
             stemcell = Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5')
             expect(stemcell.agent_features).to eq(['systemd-jobs'])
           end
+
+          it 'updates agent features when re-uploading an existing stemcell without replacing its CPI image' do
+            existing = FactoryBot.create(:models_stemcell, name: 'fake-os', operating_system: 'fake-os-5', version: '5', cid: 'existing-cid', agent_features: [])
+            expect(cloud).not_to receive(:create_stemcell)
+            expect(subject).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            subject.perform
+
+            expect(existing.refresh.agent_features).to eq(['systemd-jobs'])
+          end
+
+          it 'updates agent features when replacing an existing stemcell image' do
+            FactoryBot.create(:models_stemcell, name: 'fake-os', operating_system: 'fake-os-5', version: '5', cid: 'existing-cid', agent_features: [])
+            job = described_class.new(stemcell_name, stemcell_options.merge('fix' => true))
+            expect(cloud).to receive(:create_stemcell).and_return('replacement-cid')
+            expect(job).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            job.perform
+
+            stemcell = Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5')
+            expect(stemcell.cid).to eq('replacement-cid')
+            expect(stemcell.agent_features).to eq(['systemd-jobs'])
+          end
+
+        end
+
+        context 'when replacing a stemcell whose manifest no longer declares agent_features' do
+          it 'removes the previously recorded agent features' do
+            FactoryBot.create(:models_stemcell, name: 'fake-os', operating_system: 'fake-os-5', version: '5', cid: 'existing-cid', agent_features: ['systemd-jobs'])
+            job = described_class.new(stemcell_name, stemcell_options.merge('fix' => true))
+            expect(cloud).to receive(:create_stemcell).and_return('replacement-cid')
+            expect(job).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            job.perform
+
+            stemcell = Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5')
+            expect(stemcell.agent_features).to eq([])
+          end
         end
 
         it 'persists no agent features when the manifest has none' do

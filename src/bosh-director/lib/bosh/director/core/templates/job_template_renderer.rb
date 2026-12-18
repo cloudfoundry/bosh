@@ -82,12 +82,13 @@ module Bosh::Director::Core::Templates
     private
 
     def validate_bpm_config(rendered_files)
-      return unless @instance_job.model.spec['supervisor'] == 'bpm'
+      job_spec = @instance_job.model.spec
+      return unless job_spec.key?('schema_version') && job_spec['supervisor'] == 'bpm'
 
       template = rendered_files.find { |file| file.dest_filepath == 'config/bpm.yml' }
       return unless template
 
-      config = YAML.safe_load(template.contents)
+      config = YAML.safe_load(template.contents, aliases: true)
       processes = config.is_a?(Hash) && config['processes']
       unless processes.is_a?(Array) && !processes.empty? && processes.all? { |process| process.is_a?(Hash) && process['name'].is_a?(String) && !process['name'].empty? }
         raise Bosh::Director::ValidationInvalidValue, "Rendered config/bpm.yml for job '#{@job_name}' must contain processes with names"

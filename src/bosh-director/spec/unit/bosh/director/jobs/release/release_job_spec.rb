@@ -153,6 +153,15 @@ module Bosh::Director
           release_job.update
         end
 
+        def update_with_raw_manifest(manifest, template_contents = {}, options = {})
+          files = template_contents.transform_values do |contents|
+            { 'destination' => contents[:destination], 'contents' => contents[:contents] }
+          end
+          job = create_release_job('foo-job', 'monit', files, raw_manifest: manifest, skip_monit: options[:skip_monit])
+          File.open(job_tarball_path, 'w') { |f| f.write(job) }
+          release_job.update
+        end
+
         it 'normalizes a quoted version, defaults supervisor, and permits dual format' do
           template = update_with_manifest(
             { 'name' => 'foo-job', 'schema_version' => '2.0', 'templates' => { 'bpm.yml.erb' => 'config/bpm.yml' } },
@@ -211,6 +220,18 @@ module Bosh::Director
           expect do
             update_with_manifest('name' => 'foo-job', 'schema_version' => '2.10', 'templates' => {})
           end.to raise_error(ValidationInvalidValue, /newer than supported/)
+        end
+
+        it 'resolves a merged schema version before validation and defaults' do
+          expect do
+            update_with_raw_manifest("name: foo-job\n<<: {schema_version: '3.0'}\ntemplates: {}\n")
+          end.to raise_error(ValidationInvalidValue, /schema_version '3.0' is newer than supported/)
+
+          template = update_with_raw_manifest(
+            "name: foo-job\n<<: {schema_version: '2.0'}\ntemplates:\n  bpm.yml.erb: config/bpm.yml\n",
+            'bpm.yml.erb' => { destination: 'config/bpm.yml', contents: "processes:\n- name: app\n" },
+          )
+          expect(template.spec).to include('schema_version' => '2.0', 'supervisor' => 'bpm')
         end
 
         it 'rejects unknown supervisors, bpm without a mapping, and bpm jobs with bin/run' do

@@ -103,8 +103,16 @@ module Bosh::Director
       root = Psych.parse_file(manifest_file)&.root
       schema_pair = root.children.each_slice(2).find { |key, _| key.value == 'schema_version' } if root.is_a?(Psych::Nodes::Mapping)
       schema_node = schema_pair&.last
+      merged_schema_declared = schema_node.nil? && job_manifest.key?('schema_version')
+      merged_schema_version = job_manifest['schema_version'] if merged_schema_declared
       schema_version = if schema_node.nil?
-                         '1.0'
+                         if merged_schema_version.nil?
+                           '1.0'
+                         elsif merged_schema_version.is_a?(String) && merged_schema_version.match?(/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z/)
+                           merged_schema_version
+                         elsif merged_schema_version.is_a?(Integer) && merged_schema_version.positive?
+                           "#{merged_schema_version}.0"
+                         end
                        elsif !schema_node.is_a?(Psych::Nodes::Scalar) || schema_node.tag || schema_node.value.empty?
                          invalid_schema_version!
                        elsif schema_node.quoted
@@ -127,7 +135,7 @@ module Bosh::Director
       @supervisor = supervisor
 
       # Leave specs without schema_version untouched so stored v1 specs are unchanged.
-      return if schema_node.nil?
+      return if schema_node.nil? && !merged_schema_declared
 
       job_manifest['schema_version'] = schema_version
       job_manifest['supervisor'] = supervisor
