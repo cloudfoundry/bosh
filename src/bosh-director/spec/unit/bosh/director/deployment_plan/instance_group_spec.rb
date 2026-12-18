@@ -492,8 +492,10 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
       end
 
       it 'checks the model selected for each availability zone' do
-        group = Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job], availability_zones: ['az1'])
-        factory = instance_double(Bosh::Director::AZCloudFactory, get_name_for_az: 'vsphere', get_cpi_aliases: ['vsphere'])
+        group = Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job],
+                                                                  availability_zones: [Bosh::Director::DeploymentPlan::AvailabilityZone.new('az1', {})])
+        factory = instance_double(Bosh::Director::AZCloudFactory, get_cpi_aliases: ['vsphere'])
+        allow(factory).to receive(:get_name_for_az).with('az1').and_return('vsphere')
 
         expect { group.validate_systemd_jobs_supported_by_stemcell!(factory) }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
       end
@@ -507,7 +509,8 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
       end
       let(:cloud_factory) { Bosh::Director::AZCloudFactory.create_with_latest_configs(deployment_model) }
       let(:az_group) do
-        Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job], availability_zones: ['z1'])
+        Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job],
+                                                                  availability_zones: [Bosh::Director::DeploymentPlan::AvailabilityZone.new('z1', {})])
       end
       let(:stemcell) do
         FactoryBot.create(:models_stemcell, name: 'linux-a', operating_system: 'linux', version: '250.4', cpi: 'cpi-name1', agent_features: features_for_cpi1)

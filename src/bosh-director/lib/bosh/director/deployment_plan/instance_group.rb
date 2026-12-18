@@ -330,7 +330,7 @@ module Bosh::Director
         end
         return if bpm_jobs.empty?
 
-        zones = availability_zones.empty? ? [nil] : availability_zones
+        zones = availability_zones.empty? ? [nil] : availability_zones.map(&:name)
         return if zones.all? { |az| stemcell.model_for_az(az, cloud_factory).agent_features.include?('systemd-jobs') }
 
         job = bpm_jobs.first
