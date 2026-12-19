@@ -37,21 +37,6 @@ params = {
   'loglevel' => p('hm.loglevel'),
   'plugins' => [
     {
-      'name' => 'logger',
-      'events' => [
-        'alert',
-      ],
-    },
-    {
-      'name' => 'event_logger',
-      'events' => [
-        'alert',
-      ],
-      'options' => {
-      'director' => director
-      },
-    },
-    {
       'name' => 'json',
       'events' => [
         'alert',
@@ -112,17 +97,10 @@ if p('hm.tsdb_enabled')
 end
 
 if p('hm.resurrector_enabled')
-  params['plugins'] << {
-    'name' => 'resurrector',
-    'events' => [
-      'alert'
-    ],
-    'options' => {
-      'director' => director,
-      'minimum_down_jobs' => p('hm.resurrector.minimum_down_jobs'),
-      'percent_threshold' => p('hm.resurrector.percent_threshold'),
-      'time_threshold' => p('hm.resurrector.time_threshold'),
-    },
+  params['resurrector'] = {
+    'minimum_down_jobs' => p('hm.resurrector.minimum_down_jobs'),
+    'percent_threshold' => p('hm.resurrector.percent_threshold'),
+    'time_threshold' => p('hm.resurrector.time_threshold'),
   }
 end
 
@@ -163,6 +141,7 @@ end
 if p('hm.datadog_enabled')
   datadog_plugin = {
     'name' => 'data_dog',
+    'executable' => 'hm-datadog',
     'events' => [
       'alert',
       'heartbeat',
@@ -207,6 +186,7 @@ end
 if p('hm.consul_event_forwarder_enabled')
   consul_event_forwarder_plugin = {
     'name' => 'consul_event_forwarder',
+    'executable' => 'hm-consul',
     'events' => [
       'alert',
       'heartbeat',

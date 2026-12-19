@@ -3,7 +3,6 @@ name: health_monitor
 
 templates:
   bpm.yml: config/bpm.yml
-  health_monitor: bin/health_monitor
   health_monitor.yml.erb: config/health_monitor.yml
   nats_server_ca.pem.erb: config/nats_server_ca.pem
   nats_client_certificate.pem.erb: config/nats_client_certificate.pem
@@ -13,7 +12,6 @@ templates:
 
 packages:
   - health_monitor
-  - director-ruby-4.0
 
 properties:
   #
