@@ -85,12 +85,8 @@ RSpec.describe 'health_monitor.yml.erb' do
       expect(parsed_yaml['logfile']).to be_a(String)
       expect(parsed_yaml['loglevel']).to eq('INFO')
 
-      expect(parsed_yaml['plugins'].length).to eq(3)
-      expect(parsed_yaml['plugins'].first['name']).to eq('logger')
-      expect(parsed_yaml['plugins'].first['events']).to be_a(Array)
-      expect(parsed_yaml['plugins'][1]['name']).to eq('event_logger')
-      expect(parsed_yaml['plugins'][1]['events']).to be_a(Array)
-      expect(parsed_yaml['plugins'][1]['options']['director']).to eq(parsed_yaml['director'])
+      expect(parsed_yaml['plugins'].map { |plugin| plugin['name'] }).to eq(['json'])
+      expect(parsed_yaml).to_not have_key('resurrector')
     end
 
     context 'when hm.director_account.uaa_public_key is set' do
@@ -130,9 +126,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('email')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['options']['recipients']).to eq(['nobody@example.com', 'somebody@example.com'])
@@ -160,9 +156,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('tsdb')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['options']['host']).to eq('127.0.0.91')
@@ -183,16 +179,13 @@ RSpec.describe 'health_monitor.yml.erb' do
                                                                   })
         end
 
-        it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
-
-          plugin = parsed_yaml['plugins'][3]
-          expect(plugin['name']).to eq('resurrector')
-          expect(plugin['events']).to be_a(Array)
-          expect(plugin['options']['director']).to eq(parsed_yaml['director'])
-          expect(plugin['options']['minimum_down_jobs']).to eq(7)
-          expect(plugin['options']['percent_threshold']).to eq(70)
-          expect(plugin['options']['time_threshold']).to eq(700)
+        it 'renders a top-level resurrector block instead of a plugin' do
+          expect(parsed_yaml['plugins'].map { |plugin| plugin['name'] }).to_not include('resurrector')
+          expect(parsed_yaml['resurrector']).to eq(
+            'minimum_down_jobs' => 7,
+            'percent_threshold' => 70,
+            'time_threshold' => 700,
+          )
         end
       end
 
@@ -208,9 +201,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('pagerduty')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['options']['service_key']).to eq('abcde')
@@ -233,9 +226,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('data_dog')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['options']['api_key']).to eq('abcdef')
@@ -257,9 +250,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('riemann')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['options']['host']).to eq('127.0.0.1')
@@ -281,9 +274,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('graphite')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['options']['host']).to eq('192.0.2.1')
@@ -312,9 +305,9 @@ RSpec.describe 'health_monitor.yml.erb' do
         end
 
         it 'should render' do
-          expect(parsed_yaml['plugins'].length).to eq(4)
+          expect(parsed_yaml['plugins'].length).to eq(2)
 
-          plugin = parsed_yaml['plugins'][3]
+          plugin = parsed_yaml['plugins'][1]
           expect(plugin['name']).to eq('consul_event_forwarder')
           expect(plugin['events']).to be_a(Array)
           expect(plugin['name']).to eq('consul_event_forwarder')
