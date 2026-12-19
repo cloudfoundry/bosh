@@ -1,22 +1,24 @@
 set -e
 
-mkdir -p "${BOSH_INSTALL_TARGET}"/{bin,gem_home}
+# shellcheck disable=SC1091
+source "${BOSH_PACKAGES_DIR:-/var/vcap/packages}/golang-1-linux/bosh/compile.env"
 
-source /var/vcap/packages/director-ruby-4.0/bosh/compile.env
+echo "Using $(go version)"
+mkdir -p "${BOSH_INSTALL_TARGET}/bin"
 
-working_dir="$(pwd)"
-for gemspec in ./bosh-*/*.gemspec; do
-  pushd "$(dirname "${gemspec}")"
-    gem build
-    mv ./*.gem "${working_dir}/vendor/cache/"
-  popd
+cd bosh-monitor
+
+# BOSH compilation VMs have no network access, so dependencies must come from
+# the committed vendor/ directory rather than the module proxy.
+export GOFLAGS="-mod=vendor"
+export GOPROXY=off
+export CGO_ENABLED=0
+unset GOPATH
+
+go build -o "${BOSH_INSTALL_TARGET}/bin/bosh-monitor" -trimpath .
+
+for plugin_dir in cmd/plugins/hm-*; do
+  plugin_name="$(basename "${plugin_dir}")"
+  [ "${plugin_name}" = hm-dummy ] && continue
+  go build -o "${BOSH_INSTALL_TARGET}/bin/${plugin_name}" -trimpath "./${plugin_dir}"
 done
-
-cat > Gemfile <<EOF
-gem 'bosh-monitor'
-EOF
-
-bosh_bundle_local
-bosh_generate_runtime_env
-
-cp -r Gemfile Gemfile.lock .bundle "${BOSH_INSTALL_TARGET}"

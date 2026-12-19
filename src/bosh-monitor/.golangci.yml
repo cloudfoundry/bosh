@@ -1,0 +1,41 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - depguard
+
+  settings:
+    depguard:
+      rules:
+        plugin-subsystem-is-a-leaf:
+          files:
+            - "$all"
+            - "!**/pkg/runner/**"
+            - "!**/pkg/pluginhost/**"
+            - "!**/pkg/pluginproto/**"
+            - "!**/cmd/plugins/**"
+            - "!**/test/integration/plugin_flow_test.go"
+          deny:
+            - pkg: github.com/cloudfoundry/bosh/src/bosh-monitor/pkg/pluginhost
+              desc: only pkg/runner and cmd/plugins may depend on the plugin subsystem
+            - pkg: github.com/cloudfoundry/bosh/src/bosh-monitor/pkg/pluginproto
+              desc: only pkg/runner and cmd/plugins may depend on the plugin subsystem
+    errcheck:
+      exclude-functions:
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - (net.Conn).Close
+        - (net.Listener).Close
+        - (*os.File).Close
+        - (os/exec.Cmd).Wait
+
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+
+formatters:
+  enable:
+  - goimports
