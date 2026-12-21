@@ -17,7 +17,11 @@ module Bosh::Director::Core::Templates
 
       @job_templates.sort { |x, y| x.name <=> y.name }.each do |rendered_job_template|
         bound_templates = ''
-        bound_templates << rendered_job_template.monit
+        if rendered_job_template.monit.nil?
+          bound_templates << "\0"
+        else
+          bound_templates << rendered_job_template.monit
+        end
         bound_templates << rendered_job_template.name
 
         rendered_job_template.templates.sort { |x, y| x.src_filepath <=> y.src_filepath }.each do |template_file|

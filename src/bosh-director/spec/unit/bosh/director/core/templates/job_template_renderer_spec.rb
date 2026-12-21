@@ -33,7 +33,7 @@ module Bosh::Director::Core::Templates
 
       let(:links_provided) { [] }
       let(:release) { double('Bosh::Director::DeploymentPlan::ReleaseVersion', name: 'fake-release-name', version: '0.1') }
-      let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided) }
+      let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided, spec: {}) }
       let(:instance_job) do
         double('Bosh::Director::DeploymentPlan::Job', name: 'fake-job-name', release: release, model: job_template_model)
       end
@@ -74,6 +74,63 @@ module Bosh::Director::Core::Templates
 
           expect(monit_erb).to have_received(:render).with(context_copy, logger)
           expect(source_erb).to have_received(:render).with(context_copy, logger)
+        end
+      end
+
+      context 'when the job has no monit template' do
+        let(:monit_erb) { nil }
+
+        it 'renders other templates without a monit file' do
+          expect(job_template_renderer.render(spec).monit).to be_nil
+        end
+      end
+
+      context 'when rendering a BPM job' do
+        let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided, spec: { 'schema_version' => '2.0', 'supervisor' => 'bpm' }) }
+        let(:source_erb) do
+          instance_double(
+            'Bosh::Director::Core::Templates::SourceErb',
+            src_filepath: 'bpm.yml.erb',
+            dest_filepath: 'config/bpm.yml',
+            render: "processes:\n- name: app\n",
+          )
+        end
+
+        it 'checks the rendered process configuration' do
+          expect(job_template_renderer.render(spec).templates.first.contents).to include('name: app')
+        end
+
+        it 'rejects duplicate process names' do
+          allow(source_erb).to receive(:render).and_return("processes:\n- name: app\n- name: app\n")
+
+          expect { job_template_renderer.render(spec) }
+            .to raise_error(Bosh::Director::ValidationInvalidValue, /duplicate process names/)
+        end
+
+        it 'rejects invalid YAML and process entries without names' do
+          allow(source_erb).to receive(:render).and_return("processes: [\n")
+          expect { job_template_renderer.render(spec) }
+            .to raise_error(Bosh::Director::ValidationInvalidValue, /invalid YAML/)
+
+          allow(source_erb).to receive(:render).and_return("processes:\n- executable: /bin/app\n")
+          expect { job_template_renderer.render(spec) }
+            .to raise_error(Bosh::Director::ValidationInvalidValue, /processes with names/)
+        end
+
+        it 'accepts YAML aliases in the rendered BPM configuration' do
+          allow(source_erb).to receive(:render).and_return("shared: &shared\n  A: B\nprocesses:\n- name: app\n  env: *shared\n")
+          expect { job_template_renderer.render(spec) }.not_to raise_error
+        end
+      end
+
+      context 'when an unversioned job has a BPM supervisor value' do
+        let(:job_template_model) { double('Bosh::Director::Models::Template', provides: links_provided, spec: { 'supervisor' => 'bpm' }) }
+        let(:source_erb) do
+          instance_double('Bosh::Director::Core::Templates::SourceErb', src_filepath: 'bpm.yml.erb', dest_filepath: 'config/bpm.yml', render: "processes: [\n")
+        end
+
+        it 'does not validate the unused BPM configuration' do
+          expect { job_template_renderer.render(spec) }.not_to raise_error
         end
       end
 
