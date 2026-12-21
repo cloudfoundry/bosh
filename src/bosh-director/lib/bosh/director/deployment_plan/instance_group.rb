@@ -323,6 +323,25 @@ module Bosh::Director
         end
       end
 
+      def validate_systemd_jobs_supported_by_stemcell!(cloud_factory = nil)
+        bpm_jobs = jobs.select do |job|
+          job_spec = job.model.spec
+          schema_version_declared?(job_spec) && job_spec.fetch('supervisor', 'bpm') == 'bpm' && job_spec['has_monit_file'] == false
+        end
+        return if bpm_jobs.empty?
+
+        zones = availability_zones.empty? ? [nil] : availability_zones.map(&:name)
+        return if zones.all? { |az| stemcell_declares_systemd_jobs?(az, cloud_factory) }
+
+        job = bpm_jobs.first
+        raise JobRequiresStemcellAgentFeature,
+              "Job '#{job.name}' in instance group '#{@name}' has no monit file and is supervised by bpm, " \
+              "so its stemcell must declare the 'systemd-jobs' agent feature " \
+              '(a Resolute stemcell with an agent that supports systemd-supervised jobs), ' \
+              "but stemcell '#{stemcell.desc}' does not. " \
+              'Use a newer stemcell, or re-upload a newer stemcell if it was uploaded before agent features were recorded.'
+      end
+
       def validate_package_names_do_not_collide!
         releases_by_package_names = {}
 
@@ -439,6 +458,10 @@ module Bosh::Director
       end
 
       private
+
+      def stemcell_declares_systemd_jobs?(az, cloud_factory)
+        stemcell.model_for_az(az, cloud_factory).agent_features.include?('systemd-jobs')
+      end
 
       def schema_version_declared?(job_spec)
         job_spec.key?('schema_version')
