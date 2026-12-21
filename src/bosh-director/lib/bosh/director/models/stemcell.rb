@@ -9,6 +9,15 @@ module Bosh::Director::Models
       validates_format VALID_ID, [:name, :version]
     end
 
+    def agent_features
+      features = JSON.parse(agent_features_json) if agent_features_json
+      features || []
+    end
+
+    def agent_features=(features)
+      self.agent_features_json = features.nil? ? nil : JSON.dump(features)
+    end
+
     def desc
       "#{name}/#{version}"
     end
