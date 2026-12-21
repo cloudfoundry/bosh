@@ -636,6 +636,37 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
         )
       end
     end
+
+    context 'when jobs declare starts_after' do
+      let(:job_a_model) { double(spec: { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'starts_after' => ['job-b', 'job-c', 'missing'] }) }
+      let(:job_b_model) { double(spec: { 'schema_version' => '2.0', 'supervisor' => 'bpm' }) }
+      let(:job_c_model) { double(spec: {}) }
+      let(:job_a) { double(name: 'job-a', model: job_a_model, version: '1', sha1: 'a', blobstore_id: 'a', logs: nil) }
+      let(:job_b) { double(name: 'job-b', model: job_b_model, version: '1', sha1: 'b', blobstore_id: 'b', logs: nil) }
+      let(:job_c) { double(name: 'job-c', model: job_c_model, version: '1', sha1: 'c', blobstore_id: 'c', logs: nil) }
+      let(:group) do
+        described_class.new(name: 'group', stemcell: nil, logger: double, jobs: [job_a, job_b, job_c])
+      end
+
+      it 'passes starts_after as declared for the agent to resolve' do
+        expect(group.spec['templates'].map { |job| job['starts_after'] }).to eq([['job-b', 'job-c', 'missing'], [], nil])
+        expect(group.spec['templates'].first).to include('schema_version' => '2.0', 'supervisor' => 'bpm')
+      end
+
+      it 'rejects cycles in starts_after declarations' do
+        allow(job_b_model).to receive(:spec).and_return(
+          'schema_version' => '2.0', 'supervisor' => 'bpm', 'starts_after' => ['job-a'],
+        )
+
+        expect { group.spec }.to raise_error(Bosh::Director::ValidationInvalidValue, /starts_after.*cycle/i)
+      end
+
+      it 'ignores cycles through absent or Monit jobs' do
+        allow(job_c_model).to receive(:spec).and_return('starts_after' => ['job-a'])
+
+        expect { group.spec }.not_to raise_error
+      end
+    end
   end
 
   describe '#bind_unallocated_vms' do
