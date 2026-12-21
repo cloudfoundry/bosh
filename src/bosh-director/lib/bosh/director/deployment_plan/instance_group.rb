@@ -342,6 +342,21 @@ module Bosh::Director
               'Use a newer stemcell, or re-upload a newer stemcell if it was uploaded before agent features were recorded.'
       end
 
+      # The supervisor in effect for each job in the given AZ, as exposed to templates as spec.supervisor.
+      # The block lazily supplies the cloud factory, only when a bpm job needs the stemcell lookup.
+      def effective_supervisors(az_name)
+        systemd_jobs_supported = nil
+        jobs.to_h do |job|
+          job_spec = job.model.spec
+          supervisor = schema_version_declared?(job_spec) ? job_spec.fetch('supervisor', 'bpm') : 'monit'
+          if supervisor == 'bpm'
+            systemd_jobs_supported = stemcell_declares_systemd_jobs?(az_name, az_name.nil? ? nil : yield) if systemd_jobs_supported.nil?
+            supervisor = 'monit' unless systemd_jobs_supported
+          end
+          [job.name, supervisor]
+        end
+      end
+
       def validate_package_names_do_not_collide!
         releases_by_package_names = {}
 
