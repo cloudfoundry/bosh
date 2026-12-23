@@ -134,6 +134,7 @@ module Bosh::Director
   JobDuplicateLinkName = err(80014)
   JobWithExportedFromMismatch = err(80015)
   JobInvalidName = err(80016)
+  JobRequiresStemcellAgentFeature = err(80017)
 
   ResourceError = err(100001)
   ResourceNotFound = err(100002, NOT_FOUND)

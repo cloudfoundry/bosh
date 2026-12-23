@@ -71,6 +71,11 @@ module Bosh::Director
         @models.first.desc
       end
 
+      def agent_features
+        return [] unless @models
+        @models.first.agent_features
+      end
+
       def sha1
         return nil unless @models
         @models.first.sha1

@@ -222,6 +222,24 @@ module Bosh::Director
         result['template'] = default_errand.name
         result['version'] = default_errand.version
 
+        jobs_by_name = @jobs.to_h { |job| [job.name, job] }
+        resolved_starts_after = {}
+        @jobs.each do |job|
+          job_spec = job.model.spec
+          next unless schema_version_declared?(job_spec)
+
+          resolved_starts_after[job.name] = Array(job_spec['starts_after']).filter_map do |dependency_name|
+            dependency = jobs_by_name[dependency_name]
+            next unless dependency
+
+            dependency_spec = dependency.model.spec
+            dependency_schema_version = dependency_spec.fetch('schema_version', '1.0').to_s
+            default_supervisor = dependency_schema_version.split('.').first.to_i >= 2 ? 'bpm' : 'monit'
+            dependency.name if dependency_spec.fetch('supervisor', default_supervisor) != 'monit'
+          end.uniq
+        end
+        validate_starts_after_cycles!(resolved_starts_after)
+
         @jobs.each do |job|
           job_entry = {
             'name' => job.name,
@@ -231,6 +249,13 @@ module Bosh::Director
           }
 
           job_entry['logs'] = job.logs if job.logs
+          job_spec = job.model.spec
+          if schema_version_declared?(job_spec)
+            job_entry['supervisor'] = job_spec['supervisor']
+            job_entry['schema_version'] = job_spec['schema_version']
+            # Passed as declared; the agent resolves it. The cycle check above only fails deploys early.
+            job_entry['starts_after'] = Array(job_spec['starts_after'])
+          end
           result['templates'] << job_entry
         end
 
@@ -295,6 +320,40 @@ module Bosh::Director
                 "Release '#{job.release.name}' is exported from: #{get_incompatible_exported_from(job.release.exported_from)}."
           raise JobWithExportedFromMismatch, msg
 
+        end
+      end
+
+      def validate_systemd_jobs_supported_by_stemcell!(cloud_factory = nil)
+        bpm_jobs = jobs.select do |job|
+          job_spec = job.model.spec
+          schema_version_declared?(job_spec) && job_spec.fetch('supervisor', 'bpm') == 'bpm' && job_spec['has_monit_file'] == false
+        end
+        return if bpm_jobs.empty?
+
+        zones = availability_zones.empty? ? [nil] : availability_zones.map(&:name)
+        return if zones.all? { |az| stemcell_declares_systemd_jobs?(az, cloud_factory) }
+
+        job = bpm_jobs.first
+        raise JobRequiresStemcellAgentFeature,
+              "Job '#{job.name}' in instance group '#{@name}' has no monit file and is supervised by bpm, " \
+              "so its stemcell must declare the 'systemd-jobs' agent feature " \
+              '(a Resolute stemcell with an agent that supports systemd-supervised jobs), ' \
+              "but stemcell '#{stemcell.desc}' does not. " \
+              'Use a newer stemcell, or re-upload a newer stemcell if it was uploaded before agent features were recorded.'
+      end
+
+      # The supervisor in effect for each job in the given AZ, as exposed to templates as spec.supervisor.
+      # The block lazily supplies the cloud factory, only when a bpm job needs the stemcell lookup.
+      def effective_supervisors(az_name)
+        systemd_jobs_supported = nil
+        jobs.to_h do |job|
+          job_spec = job.model.spec
+          supervisor = schema_version_declared?(job_spec) ? job_spec.fetch('supervisor', 'bpm') : 'monit'
+          if supervisor == 'bpm'
+            systemd_jobs_supported = stemcell_declares_systemd_jobs?(az_name, az_name.nil? ? nil : yield) if systemd_jobs_supported.nil?
+            supervisor = 'monit' unless systemd_jobs_supported
+          end
+          [job.name, supervisor]
         end
       end
 
@@ -414,6 +473,29 @@ module Bosh::Director
       end
 
       private
+
+      def stemcell_declares_systemd_jobs?(az, cloud_factory)
+        stemcell.model_for_az(az, cloud_factory).agent_features.include?('systemd-jobs')
+      end
+
+      def schema_version_declared?(job_spec)
+        job_spec.key?('schema_version')
+      end
+
+      def validate_starts_after_cycles!(dependencies)
+        visiting = {}
+        visited = {}
+        visit = lambda do |job_name|
+          raise ValidationInvalidValue, "Instance group '#{@name}' has a starts_after cycle involving job '#{job_name}'" if visiting[job_name]
+          return if visited[job_name]
+
+          visiting[job_name] = true
+          Array(dependencies[job_name]).each { |dependency| visit.call(dependency) }
+          visiting.delete(job_name)
+          visited[job_name] = true
+        end
+        dependencies.each_key { |job_name| visit.call(job_name) }
+      end
 
       # Returns the aggregated list of package names, considering all jobs
       # desired on this instance group, with no duplicate.
