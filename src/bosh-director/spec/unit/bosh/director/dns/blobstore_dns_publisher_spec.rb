@@ -508,6 +508,86 @@ module Bosh::Director
           end
         end
 
+        context 'when publishes run concurrently' do
+          let(:blob_contents) { {} }
+          let(:latest_records) { JSON.parse(blob_contents[Models::LocalDnsBlob.latest.blob.blobstore_id])['records'] }
+
+          before do
+            allow(blobstore).to receive(:create) do |records_json|
+              SecureRandom.uuid.tap { |blobstore_id| blob_contents[blobstore_id] = records_json }
+            end
+          end
+
+          context 'when a record is deleted and published while another publish is exporting records' do
+            before do
+              interleaved = false
+              allow(LocalDnsEncoderManager).to receive(:create_dns_encoder) do
+                unless interleaved
+                  interleaved = true
+                  Models::LocalDnsRecord.where(instance_id: instance2.id).delete
+                  Models::LocalDnsRecord.insert_tombstone
+                  dns.publish_and_broadcast
+                end
+                dns_encoder
+              end
+            end
+
+            it 'leaves the latest blob without the deleted record' do
+              dns.publish_and_broadcast
+
+              expect(latest_records).to_not include(['192.0.2.102', 'uuid2.instance2.net-name2.test-deployment.fake-domain-name'])
+            end
+          end
+
+          context 'when a publish holding a stale export completes after a record is deleted and published' do
+            let(:stale_publish) { {} }
+
+            before do
+              allow(dns).to receive(:export_dns_records).and_wrap_original do |original, version|
+                if stale_publish.empty?
+                  stale_publish[:dns_blob] = Models::LocalDnsBlob.create
+                  stale_publish[:exported] = original.call(stale_publish[:dns_blob].id)
+                  Models::LocalDnsRecord.where(instance_id: instance2.id).delete
+                  Models::LocalDnsRecord.insert_tombstone
+                end
+                original.call(version)
+              end
+            end
+
+            it 'leaves the latest blob without the deleted record' do
+              dns.publish_and_broadcast
+              dns.publish_and_broadcast
+              dns.send(:create_dns_blob, stale_publish[:dns_blob], **stale_publish[:exported])
+
+              expect(latest_records).to_not include(['192.0.2.102', 'uuid2.instance2.net-name2.test-deployment.fake-domain-name'])
+            end
+          end
+        end
+
+        context 'when uploading the blob is interrupted' do
+          before do
+            allow(blobstore).to receive(:create).and_raise(Interrupt)
+          end
+
+          it 'raises and removes the reserved dns blob' do
+            expect { dns.publish_and_broadcast }.to raise_error(Interrupt)
+            expect(Models::LocalDnsBlob.all).to contain_exactly(original_local_dns_blob)
+          end
+        end
+
+        context 'when saving the published dns blob fails' do
+          before do
+            allow(Models::LocalDnsBlob).to receive(:create).and_wrap_original do |original|
+              original.call.tap { |dns_blob| allow(dns_blob).to receive(:save_changes).and_raise(Sequel::DatabaseError) }
+            end
+          end
+
+          it 'raises and removes the reserved dns blob' do
+            expect { dns.publish_and_broadcast }.to raise_error(Sequel::DatabaseError)
+            expect(Models::LocalDnsBlob.all).to contain_exactly(original_local_dns_blob)
+          end
+        end
+
         context 'when the dns blobs are up to date' do
           it 'does not generate a new blob' do
             dns.publish_and_broadcast
