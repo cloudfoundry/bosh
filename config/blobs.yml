@@ -1,7 +1,7 @@
-azure-storage-cli/azure-storage-cli-0.0.292-linux-amd64:
+azure-storage-cli/azure-storage-cli-0.0.293-linux-amd64:
   size: 17466910
-  object_id: 160014c2-5d5b-4518-566c-52e18454a825
-  sha: sha256:5a9279f1f6b8b0fa2031b531a2c7706ee50744e853af5597ad09c80fb847bd45
+  object_id: 187f17e8-31f3-4641-4842-4dc9728d9813
+  sha: sha256:88a4f0412f956fd7bf266a450e7936cc885a4377696283bda70c3c5f5976e285
 bosh-gcscli/bosh-gcscli-0.0.448-linux-amd64:
   size: 52635164
   object_id: 722d647c-a7b3-4fa2-4139-4697bebcf3ba
