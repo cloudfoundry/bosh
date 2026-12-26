@@ -21,7 +21,7 @@ github.com/google/go-cmp/cmp/internal/value
 # github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b
 ## explicit; go 1.26.0
 github.com/google/pprof/profile
-# github.com/onsi/ginkgo/v2 v2.40.0
+# github.com/onsi/ginkgo/v2 v2.40.3
 ## explicit; go 1.26.7
 github.com/onsi/ginkgo/v2
 github.com/onsi/ginkgo/v2/config
@@ -49,7 +49,7 @@ github.com/onsi/ginkgo/v2/internal/reporters
 github.com/onsi/ginkgo/v2/internal/testingtproxy
 github.com/onsi/ginkgo/v2/reporters
 github.com/onsi/ginkgo/v2/types
-# github.com/onsi/gomega v1.47.2
+# github.com/onsi/gomega v1.47.5
 ## explicit; go 1.26.7
 github.com/onsi/gomega
 github.com/onsi/gomega/format

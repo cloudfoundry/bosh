@@ -6,6 +6,29 @@
 
 ### Maintenance
 
+## 2.40.3
+
+### Fixes
+- `ginkgo generate --tags` accepts the comma-separated list its help describes: `--tags e2e,!unit` writes `//go:build e2e && !unit`.  Thanks @Mohanad49! (#1726, #1728)
+- `ginkgo labels` also lists the labels of tests in `package foo` when the folder has a `package foo_test`.  Thanks @Mohanad49! (#1727, #1729)
+
+## 2.40.2
+
+### Fixes
+- The TeamCity report closes a suite that has labels or version constraints under the same name it was opened with.  Thanks @Mohanad49! (#1722, #1723)
+- `ginkgo generate` removes `.go` and `_test` only from the end of the name it is given, so `load_tester.go` gets `load_tester_test.go` rather than `load_test.go`.  Thanks @Mohanad49! (#1724, #1725)
+
+## 2.40.1
+
+### Fixes
+- `ginkgo generate` reads all of `go.mod`, so the import path is right when the `module` line comes after a long header, is long itself, or has no newline after it, and only the leading module root is stripped from the package's directory.  Thanks @Mohanad49! (#1718, #1720)
+- `ginkgo outline` reports specs and containers given the `Focus` decorator as focused.  Thanks @Mohanad49! (#1719, #1721)
+- `ginkgo outline` applies the nested-focus rule as a run does.  It showed as focused specs that a run skips: those beside a focused container inside a focused container, beside a focused spec followed by one that uses `By`, and beside a focused spec in a focused `DescribeTableSubtree` or entry.  Focus inside a pending container no longer unfocuses the containers around it.
+- A `^C` while a suite compiles no longer sometimes prints `Failed to compile` and exits 1.  The run lists its suites as not run and ends by the signal, in a plan too, and `ginkgo watch` and `ginkgo build` end by the signal, though `ginkgo build` still prints the failure.
+
+### Maintenance
+- Ginkgo's own CI runs as the `ci` plan in `.ginkgo/plans.jsonc`, with a built `ginkgo` so that a signal stopping the job reaches it, and `make test GINKGO_FLAGS=…` narrows the everyday plan.
+
 ## 2.40.0
 
 This release addresses three deep, long-standing Ginkgo limitations.
