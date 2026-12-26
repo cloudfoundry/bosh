@@ -174,6 +174,28 @@ module Bosh::Director::Core::Templates
         end
       end
 
+      context 'when the job archive has no monit file' do
+        let(:tarball_path) do
+          create_job_tarball(job_name, '', tmp_file, configuration_files, skip_monit: true)
+        end
+
+        it 'passes no monit template to the renderer' do
+          expect(job_model).to receive(:spec).and_return({ 'templates' => { 'test' => 'test_dst' } })
+          expect(SourceErb).not_to receive(:new).with('monit', 'monit', anything, job_name)
+          expect(JobTemplateRenderer).to receive(:new).with(
+            instance_job: job,
+            monit_erb: nil,
+            source_erbs: [anything],
+            properties_schema: nil,
+            logger: logger,
+            link_provider_intents: link_provider_intents,
+            dns_encoder: dns_encoder,
+          ).and_return(fake_renderer)
+
+          expect(job_template_loader.process(job)).to eq(fake_renderer)
+        end
+      end
+
       context 'when the job manifest uses yaml anchors' do
         it 'parses the anchors correctly' do
           manifest = <<~EOF

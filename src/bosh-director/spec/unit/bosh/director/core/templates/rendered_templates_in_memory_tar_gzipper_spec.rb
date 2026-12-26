@@ -40,6 +40,18 @@ module Bosh::Director::Core::Templates
       end
 
       context 'when passed rendered templates' do
+        it 'omits monit from the archive when the job has no monit template' do
+          result = RenderedTemplatesInMemoryTarGzipper.produce_gzipped_tarball([
+            RenderedJobTemplate.new('bpm-job', nil, [rendered_file_template]),
+          ])
+
+          Dir.mktmpdir do |tmpdir|
+            write_and_explode_tar_file(result, tmpdir)
+            expect(File).not_to exist(File.join(tmpdir, 'bpm-job', 'monit'))
+            expect(File).to exist(File.join(tmpdir, 'bpm-job', 'myfiletemplate1.yml'))
+          end
+        end
+
         it 'returns a string of the tar-gzip of these templates' do
           result = RenderedTemplatesInMemoryTarGzipper.produce_gzipped_tarball([rendered_job_template_1])
 

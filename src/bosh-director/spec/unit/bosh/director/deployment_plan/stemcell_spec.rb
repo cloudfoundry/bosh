@@ -10,6 +10,20 @@ describe Bosh::Director::DeploymentPlan::Stemcell do
 
   let(:deployment) { FactoryBot.create(:models_deployment, name: 'mycloud') }
 
+  describe '#agent_features' do
+    it 'is empty before the model is bound' do
+      expect(Bosh::Director::DeploymentPlan::Stemcell.parse(valid_spec).agent_features).to eq([])
+    end
+
+    it 'comes from the bound stemcell model' do
+      FactoryBot.create(:models_stemcell, name: 'stemcell-name', version: '0.5.2', agent_features: ['systemd-jobs'])
+      stemcell = Bosh::Director::DeploymentPlan::Stemcell.parse(valid_spec)
+      stemcell.add_stemcell_models
+
+      expect(stemcell.agent_features).to eq(['systemd-jobs'])
+    end
+  end
+
   describe 'creating' do
     it 'parses name and version' do
       stemcell = Bosh::Director::DeploymentPlan::Stemcell.parse(valid_spec)

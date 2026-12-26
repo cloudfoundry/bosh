@@ -119,6 +119,79 @@ describe Bosh::Director::Jobs::UpdateStemcell do
           expect(stemcell.api_version).to be_nil
         end
 
+        context 'when the stemcell manifest declares agent_features' do
+          let(:manifest) do
+            {
+              'name' => 'fake-os',
+              'version' => 5,
+              'operating_system' => 'fake-os-5',
+              'stemcell_formats' => ['dummy'],
+              'cloud_properties' => { 'ram' => '2gb' },
+              'sha1' => 'FAKE_SHA1',
+              'agent_features' => ['systemd-jobs'],
+            }
+          end
+
+          it 'persists the agent features on the stemcell' do
+            expect(cloud).to receive(:info).and_return('api_version' => 2, 'stemcell_formats' => ['dummy'])
+            expect(cloud).to receive(:create_stemcell).and_return('stemcell-cid')
+            expect(subject).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            subject.perform
+
+            stemcell = Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5')
+            expect(stemcell.agent_features).to eq(['systemd-jobs'])
+          end
+
+          it 'updates agent features when re-uploading an existing stemcell without replacing its CPI image' do
+            existing = FactoryBot.create(:models_stemcell, name: 'fake-os', operating_system: 'fake-os-5', version: '5', cid: 'existing-cid', agent_features: [])
+            expect(cloud).not_to receive(:create_stemcell)
+            expect(subject).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            subject.perform
+
+            expect(existing.refresh.agent_features).to eq(['systemd-jobs'])
+          end
+
+          it 'updates agent features when replacing an existing stemcell image' do
+            FactoryBot.create(:models_stemcell, name: 'fake-os', operating_system: 'fake-os-5', version: '5', cid: 'existing-cid', agent_features: [])
+            job = described_class.new(stemcell_name, stemcell_options.merge('fix' => true))
+            expect(cloud).to receive(:create_stemcell).and_return('replacement-cid')
+            expect(job).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            job.perform
+
+            stemcell = Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5')
+            expect(stemcell.cid).to eq('replacement-cid')
+            expect(stemcell.agent_features).to eq(['systemd-jobs'])
+          end
+
+        end
+
+        context 'when replacing a stemcell whose manifest no longer declares agent_features' do
+          it 'removes the previously recorded agent features' do
+            FactoryBot.create(:models_stemcell, name: 'fake-os', operating_system: 'fake-os-5', version: '5', cid: 'existing-cid', agent_features: ['systemd-jobs'])
+            job = described_class.new(stemcell_name, stemcell_options.merge('fix' => true))
+            expect(cloud).to receive(:create_stemcell).and_return('replacement-cid')
+            expect(job).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+            job.perform
+
+            stemcell = Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5')
+            expect(stemcell.agent_features).to eq([])
+          end
+        end
+
+        it 'persists no agent features when the manifest has none' do
+          expect(cloud).to receive(:info).and_return('api_version' => 2, 'stemcell_formats' => ['dummy'])
+          expect(cloud).to receive(:create_stemcell).and_return('stemcell-cid')
+          expect(subject).to receive(:with_stemcell_lock).with('fake-os', '5', timeout: 900).and_yield
+
+          subject.perform
+
+          expect(Bosh::Director::Models::Stemcell.find(name: 'fake-os', version: '5').agent_features).to eq([])
+        end
+
         context 'when provided an incorrect sha1' do
           let(:verify_multidigest_exit_status) { instance_double(Process::Status, exitstatus: 1) }
           let(:stemcell_name) { stemcell_file.path }

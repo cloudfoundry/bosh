@@ -452,6 +452,207 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
     end
   end
 
+  describe '#effective_supervisors' do
+    let(:stemcell_features) { [] }
+    let(:stemcell) do
+      FactoryBot.create(:models_stemcell, name: 'linux', version: '250.4', agent_features: stemcell_features)
+      new_stemcell = FactoryBot.build(:deployment_plan_stemcell, name: 'linux', os: 'linux', version: '250.4')
+      new_stemcell.add_stemcell_models
+      new_stemcell
+    end
+    let(:job_specs) do
+      {
+        'dual' => { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true },
+        'defaulted' => { 'schema_version' => '2.0', 'has_monit_file' => true },
+        'monit-v2' => { 'schema_version' => '2.0', 'supervisor' => 'monit', 'has_monit_file' => true },
+        'util' => { 'schema_version' => '2.0', 'supervisor' => 'none', 'has_monit_file' => false },
+        'legacy' => { 'has_monit_file' => true },
+      }
+    end
+    let(:jobs) do
+      job_specs.map do |name, spec|
+        instance_double(Bosh::Director::DeploymentPlan::Job, name: name, model: instance_double(Bosh::Director::Models::Template, spec: spec))
+      end
+    end
+    let(:group) do
+      Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: jobs)
+    end
+
+    it 'falls back to monit for bpm jobs on a stemcell without systemd-jobs, per job' do
+      expect(group.effective_supervisors(nil)).to eq(
+        'dual' => 'monit', 'defaulted' => 'monit', 'monit-v2' => 'monit', 'util' => 'none', 'legacy' => 'monit',
+      )
+    end
+
+    context 'when the stemcell declares systemd-jobs' do
+      let(:stemcell_features) { ['systemd-jobs'] }
+
+      it 'reports bpm for bpm jobs and keeps the other jobs on the same instance as they are' do
+        expect(group.effective_supervisors(nil)).to eq(
+          'dual' => 'bpm', 'defaulted' => 'bpm', 'monit-v2' => 'monit', 'util' => 'none', 'legacy' => 'monit',
+        )
+      end
+    end
+
+    context 'when CPI-specific stemcell rows have different agent features' do
+      let(:job_specs) { { 'dual' => { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true } } }
+      let(:stemcell) do
+        FactoryBot.create(:models_stemcell, name: 'aws-linux', operating_system: 'linux', version: '250.4', cpi: 'aws', agent_features: ['systemd-jobs'])
+        FactoryBot.create(:models_stemcell, name: 'vsphere-linux', operating_system: 'linux', version: '250.4', cpi: 'vsphere', agent_features: [])
+        result = FactoryBot.build(:deployment_plan_stemcell, name: nil, os: 'linux', version: '250.4')
+        result.add_stemcell_models
+        result
+      end
+      let(:factory) do
+        instance_double(Bosh::Director::AZCloudFactory).tap do |f|
+          allow(f).to receive(:get_name_for_az).with('az-aws').and_return('aws')
+          allow(f).to receive(:get_name_for_az).with('az-vsphere').and_return('vsphere')
+          allow(f).to receive(:get_cpi_aliases) { |name| [name] }
+        end
+      end
+
+      it 'uses the stemcell model of the instance AZ' do
+        expect(group.effective_supervisors('az-aws') { factory }).to eq('dual' => 'bpm')
+        expect(group.effective_supervisors('az-vsphere') { factory }).to eq('dual' => 'monit')
+      end
+    end
+
+    context 'when no job resolves to bpm' do
+      let(:job_specs) { { 'legacy' => {}, 'util' => { 'schema_version' => '2.0', 'supervisor' => 'none' } } }
+
+      it 'does not look up the cloud factory' do
+        expect { |probe| group.effective_supervisors('az1', &probe) }.not_to yield_control
+      end
+    end
+  end
+
+  describe '#validate_systemd_jobs_supported_by_stemcell!' do
+    let(:stemcell_features) { [] }
+    let(:stemcell) do
+      FactoryBot.create(:models_stemcell, name: 'linux', version: '250.4', agent_features: stemcell_features)
+      new_stemcell = FactoryBot.build(:deployment_plan_stemcell, name: 'linux', os: 'linux', version: '250.4')
+      new_stemcell.add_stemcell_models
+      new_stemcell
+    end
+    let(:job_spec) { { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => false } }
+    let(:job_model) { instance_double(Bosh::Director::Models::Template, spec: job_spec) }
+    let(:job) { instance_double(Bosh::Director::DeploymentPlan::Job, name: 'web', model: job_model) }
+    let(:group) do
+      Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job])
+    end
+
+    it 'refuses a monit-less bpm job on a stemcell without the systemd-jobs feature' do
+      expect { group.validate_systemd_jobs_supported_by_stemcell! }.to raise_error(
+        Bosh::Director::JobRequiresStemcellAgentFeature,
+        /Job 'web' in instance group 'web-group' has no monit file and is supervised by bpm.*'systemd-jobs' agent feature.*stemcell 'linux\/250\.4'.*re-upload a newer stemcell/m,
+      )
+    end
+
+    context 'when the stemcell declares systemd-jobs' do
+      let(:stemcell_features) { ['systemd-jobs'] }
+
+      it 'allows the job' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+      end
+    end
+
+    context 'when CPI-specific stemcell rows have different agent features' do
+      let(:stemcell) do
+        FactoryBot.create(:models_stemcell, name: 'aws-linux', operating_system: 'linux', version: '250.4', cpi: 'aws', agent_features: ['systemd-jobs'])
+        FactoryBot.create(:models_stemcell, name: 'vsphere-linux', operating_system: 'linux', version: '250.4', cpi: 'vsphere', agent_features: [])
+        result = FactoryBot.build(:deployment_plan_stemcell, name: nil, os: 'linux', version: '250.4')
+        result.add_stemcell_models
+        result
+      end
+
+      it 'checks the model selected for each availability zone' do
+        group = Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job],
+                                                                  availability_zones: [Bosh::Director::DeploymentPlan::AvailabilityZone.new('az1', {})])
+        factory = instance_double(Bosh::Director::AZCloudFactory, get_cpi_aliases: ['vsphere'])
+        allow(factory).to receive(:get_name_for_az).with('az1').and_return('vsphere')
+
+        expect { group.validate_systemd_jobs_supported_by_stemcell!(factory) }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
+      end
+    end
+
+    context 'with a real AZCloudFactory built from the cloud config and CPI config' do
+      let(:deployment_model) do
+        deployment = FactoryBot.create(:models_deployment, name: 'az-gate')
+        FactoryBot.create(:models_variable_set, deployment: deployment)
+        deployment
+      end
+      let(:cloud_factory) { Bosh::Director::AZCloudFactory.create_with_latest_configs(deployment_model) }
+      let(:az_group) do
+        Bosh::Director::DeploymentPlan::InstanceGroup.new(name: 'web-group', stemcell: stemcell, logger: per_spec_logger, jobs: [job],
+                                                                  availability_zones: [Bosh::Director::DeploymentPlan::AvailabilityZone.new('z1', {})])
+      end
+      let(:stemcell) do
+        FactoryBot.create(:models_stemcell, name: 'linux-a', operating_system: 'linux', version: '250.4', cpi: 'cpi-name1', agent_features: features_for_cpi1)
+        FactoryBot.create(:models_stemcell, name: 'linux-b', operating_system: 'linux', version: '250.4', cpi: 'cpi-name2', agent_features: [])
+        result = FactoryBot.build(:deployment_plan_stemcell, name: nil, os: 'linux', version: '250.4')
+        result.add_stemcell_models
+        result
+      end
+      let(:features_for_cpi1) { [] }
+
+      before do
+        FactoryBot.create(:models_config_cpi, content: YAML.dump(SharedSupport::DeploymentManifestHelper.multi_cpi_config))
+        FactoryBot.create(
+          :models_config_cloud,
+          content: YAML.dump('azs' => [{ 'name' => 'z1', 'cpi' => 'cpi-name1' }, { 'name' => 'z2', 'cpi' => 'cpi-name2' }]),
+        )
+      end
+
+      it 'refuses when the stemcell for the AZ CPI lacks systemd-jobs' do
+        expect { az_group.validate_systemd_jobs_supported_by_stemcell!(cloud_factory) }.to raise_error(
+          Bosh::Director::JobRequiresStemcellAgentFeature,
+          /Job 'web' in instance group 'web-group' has no monit file.*'systemd-jobs' agent feature/m,
+        )
+      end
+
+      context 'when the stemcell for the AZ CPI declares systemd-jobs' do
+        let(:features_for_cpi1) { ['systemd-jobs'] }
+
+        it 'allows the job' do
+          expect { az_group.validate_systemd_jobs_supported_by_stemcell!(cloud_factory) }.not_to raise_error
+        end
+      end
+    end
+
+    context 'when the bpm job also ships a monit file (dual format)' do
+      let(:job_spec) { { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'has_monit_file' => true } }
+
+      it 'allows the job on a stemcell without the feature' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+      end
+    end
+
+    context 'when the job is v1' do
+      let(:job_spec) { {} }
+
+      it 'allows the job' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+      end
+    end
+
+    context 'when the v2 job defaults its supervisor to bpm' do
+      let(:job_spec) { { 'schema_version' => '2.0', 'has_monit_file' => false } }
+
+      it 'refuses the job' do
+        expect { group.validate_systemd_jobs_supported_by_stemcell! }.to raise_error(Bosh::Director::JobRequiresStemcellAgentFeature)
+      end
+    end
+
+    context 'when the job has supervisor none or monit' do
+      %w[none monit].each do |supervisor|
+        it "allows supervisor #{supervisor}" do
+          allow(job_model).to receive(:spec).and_return('schema_version' => '2.0', 'supervisor' => supervisor, 'has_monit_file' => false)
+          expect { group.validate_systemd_jobs_supported_by_stemcell! }.not_to raise_error
+        end
+      end
+    end
+  end
+
   describe '#validate_exported_from_matches_stemcell!' do
     context 'when jobs have no exported_from' do
       it 'does not raise an error' do
@@ -634,6 +835,37 @@ describe Bosh::Director::DeploymentPlan::InstanceGroup do
             },
           ],
         )
+      end
+    end
+
+    context 'when jobs declare starts_after' do
+      let(:job_a_model) { double(spec: { 'schema_version' => '2.0', 'supervisor' => 'bpm', 'starts_after' => ['job-b', 'job-c', 'missing'] }) }
+      let(:job_b_model) { double(spec: { 'schema_version' => '2.0', 'supervisor' => 'bpm' }) }
+      let(:job_c_model) { double(spec: {}) }
+      let(:job_a) { double(name: 'job-a', model: job_a_model, version: '1', sha1: 'a', blobstore_id: 'a', logs: nil) }
+      let(:job_b) { double(name: 'job-b', model: job_b_model, version: '1', sha1: 'b', blobstore_id: 'b', logs: nil) }
+      let(:job_c) { double(name: 'job-c', model: job_c_model, version: '1', sha1: 'c', blobstore_id: 'c', logs: nil) }
+      let(:group) do
+        described_class.new(name: 'group', stemcell: nil, logger: double, jobs: [job_a, job_b, job_c])
+      end
+
+      it 'passes starts_after as declared for the agent to resolve' do
+        expect(group.spec['templates'].map { |job| job['starts_after'] }).to eq([['job-b', 'job-c', 'missing'], [], nil])
+        expect(group.spec['templates'].first).to include('schema_version' => '2.0', 'supervisor' => 'bpm')
+      end
+
+      it 'rejects cycles in starts_after declarations' do
+        allow(job_b_model).to receive(:spec).and_return(
+          'schema_version' => '2.0', 'supervisor' => 'bpm', 'starts_after' => ['job-a'],
+        )
+
+        expect { group.spec }.to raise_error(Bosh::Director::ValidationInvalidValue, /starts_after.*cycle/i)
+      end
+
+      it 'ignores cycles through absent or Monit jobs' do
+        allow(job_c_model).to receive(:spec).and_return('starts_after' => ['job-a'])
+
+        expect { group.spec }.not_to raise_error
       end
     end
   end

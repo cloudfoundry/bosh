@@ -127,7 +127,7 @@ module Support
       Minitar::Writer.open(io) do |tar|
         manifest = options[:manifest] if options[:manifest]
         unless options[:skip_manifest]
-          tar.add_file('job.MF', {:mode => '0644', :mtime => 0}) { |os, _| os.write(manifest.to_yaml) }
+          tar.add_file('job.MF', {:mode => '0644', :mtime => 0}) { |os, _| os.write(options[:raw_manifest] || manifest.to_yaml) }
         end
         unless options[:skip_monit]
           monit_file = options[:monit_file] ? options[:monit_file] : 'monit'

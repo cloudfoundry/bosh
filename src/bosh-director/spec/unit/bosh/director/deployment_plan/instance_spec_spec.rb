@@ -78,6 +78,7 @@ module Bosh::Director::DeploymentPlan
         lifecycle: lifecycle,
         vm_resources: nil,
         vm_strategy: UpdateConfig::VM_STRATEGY_DELETE_CREATE,
+        effective_supervisors: { 'smurf-job' => 'monit' },
       )
     end
     let(:index) { 0 }
@@ -126,6 +127,22 @@ module Bosh::Director::DeploymentPlan
 
       instance_plan.network_plans << NetworkPlanner::Plan.new(reservation: reservation)
       instance.bind_existing_instance_model(instance_model)
+    end
+
+    describe 'effective supervisors' do
+      it 'asks the instance group for the instance AZ and exposes the result to templates only' do
+        factory = instance_double(Bosh::Director::AZCloudFactory)
+        allow(Bosh::Director::AZCloudFactory).to receive(:create_with_latest_configs).with(instance.model.deployment).and_return(factory)
+        allow(instance_group).to receive(:effective_supervisors).with('foo-az') do |&block|
+          expect(block.call).to eq(factory)
+          { 'a' => 'bpm', 'b' => 'monit' }
+        end
+        allow(variables_interpolator).to receive(:interpolate_template_spec_properties).and_return(properties)
+        allow(links_manager).to receive(:get_links_for_instance).and_return({})
+
+        expect(instance_spec.as_template_spec['job_supervisors']).to eq('a' => 'bpm', 'b' => 'monit')
+        expect(instance_spec.as_apply_spec).not_to have_key('job_supervisors')
+      end
     end
 
     describe '#as_apply_spec' do
@@ -492,6 +509,7 @@ module Bosh::Director::DeploymentPlan
             },
           },
           'properties' => { 'key' => 'value' },
+          'job_supervisors' => { 'smurf-job' => 'monit' },
           'properties_need_filtering' => true,
           'dns_domain_name' => 'bosh',
           'address' => 'uuid-1.fake-job.default.fake-deployment.bosh',

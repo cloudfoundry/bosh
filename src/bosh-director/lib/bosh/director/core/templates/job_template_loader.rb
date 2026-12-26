@@ -36,8 +36,10 @@ module Bosh::Director
       def process(instance_job)
         template_dir = extract_template(instance_job)
 
-        monit_erb_file = File.read(File.join(template_dir, 'monit'))
-        monit_source_erb = SourceErb.new('monit', 'monit', monit_erb_file, instance_job.name)
+        monit_file = File.join(template_dir, 'monit')
+        monit_source_erb = if File.file?(monit_file)
+                             SourceErb.new('monit', 'monit', File.read(monit_file), instance_job.name)
+                           end
 
         if File.exist?(File.join(template_dir, 'properties_schema.json'))
           properties_schema = JSON.load_file(File.join(template_dir, 'properties_schema.json'))

@@ -1,4 +1,5 @@
 require 'open3'
+require 'psych'
 
 module Bosh::Director
   class ReleaseJob
@@ -18,10 +19,17 @@ module Bosh::Director
       unpack
 
       job_manifest = load_manifest
+      normalize_release_format(job_manifest)
+      # Same test the template loader uses to decide whether a job renders a monit file.
+      job_manifest['has_monit_file'] = File.file?(File.join(job_dir, 'monit')) if job_manifest.key?('schema_version')
 
       validate_name(job_manifest)
       validate_templates(job_manifest)
-      validate_monit
+      # v1 jobs keep today's monit requirement whatever their supervisor says.
+      validate_monit if @schema_major < 2 || @supervisor == 'monit'
+      validate_bpm_template(job_manifest)
+      validate_bin_run_supervisor(job_manifest)
+      validate_release_format(job_manifest)
       validate_logs(job_manifest)
       validate_properties(job_manifest)
       validate_links(job_manifest)
@@ -88,6 +96,85 @@ module Bosh::Director
       end
 
       YAML.load_file(manifest_file, aliases: true)
+    end
+
+    def normalize_release_format(job_manifest)
+      manifest_file = File.join(job_dir, 'job.MF')
+      root = Psych.parse_file(manifest_file)&.root
+      schema_pair = root.children.each_slice(2).find { |key, _| key.value == 'schema_version' } if root.is_a?(Psych::Nodes::Mapping)
+      schema_node = schema_pair&.last
+      merged_schema_declared = schema_node.nil? && job_manifest.key?('schema_version')
+      merged_schema_version = job_manifest['schema_version'] if merged_schema_declared
+      schema_version = if schema_node.nil?
+                         if merged_schema_version.nil?
+                           '1.0'
+                         elsif merged_schema_version.is_a?(String) && merged_schema_version.match?(/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z/)
+                           merged_schema_version
+                         elsif merged_schema_version.is_a?(Integer) && merged_schema_version.positive?
+                           "#{merged_schema_version}.0"
+                         end
+                       elsif !schema_node.is_a?(Psych::Nodes::Scalar) || schema_node.tag || schema_node.value.empty?
+                         invalid_schema_version!
+                       elsif schema_node.quoted
+                         schema_node.value if schema_node.value.match?(/\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z/)
+                       elsif schema_node.value.match?(/\A[1-9][0-9]*\z/)
+                         "#{schema_node.value}.0"
+                       end
+      invalid_schema_version! unless schema_version
+
+      major, minor = schema_version.split('.').map(&:to_i)
+      if ([major, minor] <=> [2, 0]) > 0
+        raise ValidationInvalidValue, "Job '#{name}' schema_version '#{schema_version}' is newer than supported version '2.0'"
+      end
+
+      supervisor = job_manifest.key?('supervisor') ? job_manifest['supervisor'] : (major >= 2 ? 'bpm' : 'monit')
+      unless %w[monit bpm none].include?(supervisor)
+        raise ValidationInvalidValue, "Job '#{name}' has invalid supervisor '#{supervisor}' (expected monit, bpm, or none)"
+      end
+      @schema_major = major
+      @supervisor = supervisor
+
+      # Leave specs without schema_version untouched so stored v1 specs are unchanged.
+      return if schema_node.nil? && !merged_schema_declared
+
+      job_manifest['schema_version'] = schema_version
+      job_manifest['supervisor'] = supervisor
+    end
+
+    def invalid_schema_version!
+      raise ValidationInvalidValue,
+        "Job '#{name}' schema_version must be a quoted MAJOR.MINOR string, e.g. \"2.0\" (add quotes) or a bare integer"
+    end
+
+    def validate_release_format(job_manifest)
+      return unless job_manifest.key?('starts_after')
+
+      starts_after = job_manifest['starts_after']
+      unless starts_after.is_a?(Array) && starts_after.all? { |job_name| job_name.is_a?(String) && !job_name.empty? }
+        raise ValidationInvalidValue, "Job '#{name}' starts_after must be a list of job names"
+      end
+    end
+
+    def validate_bpm_template(job_manifest)
+      return unless @supervisor == 'bpm'
+      return if template_destinations(job_manifest).include?('config/bpm.yml')
+
+      raise ValidationInvalidValue, "Job '#{name}' with supervisor 'bpm' must map a template to config/bpm.yml"
+    end
+
+    def validate_bin_run_supervisor(job_manifest)
+      return unless @supervisor == 'bpm'
+      return unless (template_destinations(job_manifest) & %w[bin/run bin/run.ps1]).any?
+
+      raise ValidationInvalidValue, "Job '#{name}' cannot use supervisor 'bpm' with a bin/run template"
+    end
+
+    # Destinations as rendered: './config/bpm.yml' is written to config/bpm.yml.
+    def template_destinations(job_manifest)
+      templates = job_manifest.fetch('templates', {})
+      return [] unless templates.is_a?(Hash)
+
+      templates.values.map { |destination| Pathname.new(destination.to_s).cleanpath.to_s }
     end
 
     def validate_name(job_manifest)
