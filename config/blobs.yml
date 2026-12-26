@@ -6,10 +6,10 @@ bosh-gcscli/bosh-gcscli-0.0.448-linux-amd64:
   size: 52635164
   object_id: 722d647c-a7b3-4fa2-4139-4697bebcf3ba
   sha: sha256:599589ec1d560dacb727e84348c8d4bf9d6742fddc019144dde93a8f765a1bf2
-davcli/davcli-0.0.536-linux-amd64:
+davcli/davcli-0.0.537-linux-amd64:
   size: 11544096
-  object_id: f11cdfe4-7663-4eda-5642-21196c6d2dca
-  sha: sha256:3b68441448c38a8da18b341c77f12331ba1d7c36c6b139027588aa801cbfa48a
+  object_id: 573b8fca-e2c3-4284-47b1-711628350354
+  sha: sha256:a6968dde2d6ae139e1d63c9e0e9bcb1b4e9a405de4d102b66d524cdab6485edd
 mysql/mariadb-connector-c-3.4.12-src.tar.gz:
   size: 1440913
   object_id: 6f7fbaf9-c7f3-4e50-6624-41028e972cc4
