@@ -34,8 +34,13 @@ jobs:
         working-directory: src/bosh-nats-sync/
 
   test-bosh-nats-sync:
-    name: test (bosh-nats-sync)
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-24.04-arm runs the same tests natively on arm64.
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    name: test (bosh-nats-sync)${{ matrix.runner == 'ubuntu-24.04-arm' && ' (arm64)' || '' }}
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
