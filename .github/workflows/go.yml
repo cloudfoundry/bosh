@@ -13,7 +13,7 @@ jobs:
     - uses: actions/setup-go@v7
       with:
         go-version-file: src/brats/go.mod
-    - uses: golangci/golangci-lint-action@v9
+    - uses: golangci/golangci-lint-action@v10
       with:
         working-directory: src/brats/
 
@@ -29,7 +29,7 @@ jobs:
     - uses: actions/setup-go@v7
       with:
         go-version-file: src/bosh-nats-sync/go.mod
-    - uses: golangci/golangci-lint-action@v9
+    - uses: golangci/golangci-lint-action@v10
       with:
         working-directory: src/bosh-nats-sync/
 
