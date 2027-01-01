@@ -439,6 +439,14 @@ describe 'Links', type: :integration do
 
           expect(output).to include(deployment_error_string)
           expect(code).to_not eq(0)
+
+          expect(table(bosh_runner.run('tasks --recent --all', json: true))).to contain_exactly(
+            hash_including('description' => 'create release', 'state' => 'done'),
+            hash_including('description' => 'create stemcell', 'state' => 'done'),
+            hash_including('description' => 'create deployment', 'deployment' => 'simple', 'state' => 'done'),
+            hash_including('description' => 'create deployment', 'deployment' => 'consuming', 'state' => 'done'),
+            hash_including('description' => 'create deployment', 'deployment' => 'simple', 'state' => 'error'),
+          )
         end
 
         it 'should fail to re-deploying a consumer with cross-deployment links' do
