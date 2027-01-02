@@ -6,6 +6,57 @@
 
 ### Maintenance
 
+## 2.41.2
+
+### Fixes
+- A value passed to `AddReportEntry` that can't be encoded as JSON, such as `NaN` or a struct with an exported channel field, is stored in reports as its string representation.  It used to hang `ginkgo -p`, and to lose the reports of a serial run.  A number too large for a `float64`, such as a 2048-bit `*big.Int`, no longer fails the spec under `ginkgo -p` or loses the JSON report.  Thanks @mansur-akhmadi! (#1745, #1746)
+- A label filter with a regular expression that is missing its closing `/` is now a syntax error.  `--label-filter='/dog && cat'` used to look for the text `dog && cat`, so it could run no specs and still pass.  A filter such as `/dog`, which used to work, now needs its closing slash: `/dog/`.  Thanks @eduardo-afonsojr! (#1747, #1748)
+- `ginkgo watch` no longer panics when the directory of a watched suite goes away and comes back, for example when switching to another git branch and back.  The suite is run again as a new suite.  Thanks @Ibrahem-al! (#1749, #1750)
+- `ginkgo watch` runs a suite again when a package it imports goes away and comes back, for example when switching to another git branch and back, and when a package that it already imports is created.  The suite used to stay at its failed compile until the suite itself was edited.  A package that watch has never found is noticed as it is created only if it belongs to your module, to another module in its workspace or to a module replaced by a directory, as these were when watch started.
+- `ginkgo watch` notices when a file with an old modification time is moved into a package, and when one of a package's files is deleted.  Both used to be missed once the suite had run since the package was last edited.  A file with a modification time in the future no longer makes it run the suite over and over.
+- When a suite fails before any of its specs run, for example because it doesn't compile or is empty under `--fail-on-empty`, `--gojson-report` now records it as `fail`.  It used to record `skip`.  Suites that never ran because an earlier one failed, or because the run was interrupted, are now `fail` too.  Thanks @okdaokda! (#1751)
+
+### Maintenance
+- Ginkgo requires Gomega v1.47.8 or later, and a newer `google/pprof`.
+
+## 2.41.1
+
+### Fixes
+- Empty `--focus` and `--skip` values are ignored when given beside others.  `--skip=slow --skip=` used to skip every spec and exit 0, and `--focus=slow --focus=` used to run every spec.  Thanks @eduardo-afonsojr! (#1742, #1743)
+- Ginkgo can be used with any Go 1.26 release again: its `go.mod` asks for Go 1.26.0 instead of 1.26.7.  Ginkgo now requires Gomega v1.47.7, so update the two together.  Thanks @ldez! (#1744)
+
+## 2.41.0
+
+### Features
+- When a suite listed late made a plan's run longer, Ginkgo names it under the summary table: `./internal/vault waited 84s for its turn: listed first, it could have ended this run about 64s sooner`.  It speaks up only when the estimated saving is at least 5s and 5% of the run.
+- A plan entry can leave packages out with `skip`, a list of package paths written as `packages` is: `{"packages": ["./..."], "skip": ["./internal/docs", "./vault/..."], "procs": 4}`.  A path that doesn't exist, holds no tests, or isn't reached by the entry's `packages` is an error.
+- `ginkgo`, `ginkgo build`, `ginkgo watch` and plans warn of a `--skip-package` name that matches no package.  Names are matched as plain text, not as regular expressions.
+- A package now runs in the first entry of a plan that selects it and doesn't skip it, so one entry can skip a package and a later one can run it with other flags.  This changes some existing plans: when an entry such as `./internal/...` leaves a package out with a `--skip-package` in its own `flags`, and a later entry such as `./...` reaches that package, it now runs in the later entry instead of being skipped.  A `--skip-package` in the plan's own `flags` still covers every entry, unless an entry sets its own, which replaces it.  When the later entry names the package outright, use `skip` in the earlier one: a `--skip-package` you type replaces the entry's, and the plan is then refused.
+- `--gcflags`, `--asmflags` and `--gccgoflags` can be given more than once, as `go build` allows: `--gcflags=regexp=-race=false --gcflags=image/...=-race=false`.  For each package, the last value whose pattern matches it applies.  Only the last value used to reach `go`.  If you set `GCFlags`, `ASMFlags` or `GCCGoFlags` on a `types.GoFlagsConfig` from Go code, each is now a `[]string` rather than a `string`.
+- A plan can set environment variables for compiling its suites with `build-env`: `"build-env": {"CGO_ENABLED": "0"}`.  They reach the `go` commands that find, describe and compile the plan's suites, and never the suites themselves, where `env` goes.  `build-env` merges through `extends` as `env` does.
+
+### Fixes
+- Under `--race`, a spec that races is now reported as failed, in the console and in every report.  It used to be reported as passed, in a suite that succeeded, though the run exited 1.  A race that can't be blamed on a spec or a suite node fails the suite with the reason `Data race detected`.
+
+## 2.40.5
+
+### Fixes
+- `--coverpkg` resolves `.`, `..` and paths that start with `../` from the directory you run `ginkgo` in, as it already did for `./` and as `go test` does.  `--coverpkg=.` used to measure each suite's own package: use `--cover` for that.  Thanks @eduardo-afonsojr! (#1736, #1738)
+- `--teamcity-report` creates the report's directory when it does not exist, as the other report flags do, instead of failing the run and losing the report.  Thanks @Mohanad49! (#1740, #1741)
+- A `DescribeTable` with no body function now says so, with its location, instead of panicking.  That includes a table with no entries, which used to pass silently.  Thanks @eduardo-afonsojr! (#1737, #1739)
+- `PDescribe` and other pending containers with no body function now give the same error as `Describe`, instead of a misleading panic.
+
+### Maintenance
+- Ginkgo requires Gomega v1.47.6 or later, tparse v0.20.1 or later, and a newer `google/pprof`.
+
+## 2.40.4
+
+### Fixes
+- `ginkgo -fd` marks specs that time out, are interrupted or abort the suite as `(FAILED)`.  Thanks @eduardo-afonsojr! (#1730, #1733)
+- `ginkgo -fd` lists the failures at the end of the suite, as its docs say, with where and why each one failed.  That includes a failed `BeforeSuite`.
+- The JUnit report counts a spec that aborts the suite in `failures`, to match the `<failure>` element it writes.  Thanks @eduardo-afonsojr! (#1731, #1734)
+- `ginkgo bootstrap` and `ginkgo generate` write legal Go names in folders such as `yaml.v3`.  Thanks @eduardo-afonsojr! (#1732, #1735)
+
 ## 2.40.3
 
 ### Fixes

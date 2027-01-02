@@ -13,19 +13,24 @@ type SuiteErrors map[internal.TestSuite]error
 type DeltaTracker struct {
 	maxDepth      int
 	buildConfig   build.Context
+	importDirs    importDirs
 	watchRegExp   *regexp.Regexp
 	suites        map[string]*Suite
 	packageHashes *PackageHashes
 }
 
 func NewDeltaTracker(maxDepth int, watchRegExp *regexp.Regexp) *DeltaTracker {
-	return &DeltaTracker{
+	d := &DeltaTracker{
 		maxDepth:      maxDepth,
 		buildConfig:   build.Default,
 		watchRegExp:   watchRegExp,
 		packageHashes: NewPackageHashes(watchRegExp),
 		suites:        map[string]*Suite{},
 	}
+	if maxDepth > 0 {
+		d.importDirs = findLocalModules()
+	}
+	return d
 }
 
 func (d *DeltaTracker) Delta(suites internal.TestSuites) (delta Delta, errors SuiteErrors) {
@@ -39,13 +44,15 @@ func (d *DeltaTracker) Delta(suites internal.TestSuites) (delta Delta, errors Su
 
 	d.packageHashes.StartTrackingUsage()
 
-	for _, suite := range d.suites {
+	for path, suite := range d.suites {
 		if providedSuitePaths[suite.Suite.Path] {
 			if suite.Delta() > 0 {
 				delta.modifiedSuites = append(delta.modifiedSuites, suite)
 			}
 		} else {
 			delta.RemovedSuites = append(delta.RemovedSuites, suite)
+			// its package hashes are pruned below, so if it comes back it is a new suite
+			delete(d.suites, path)
 		}
 	}
 
@@ -54,7 +61,7 @@ func (d *DeltaTracker) Delta(suites internal.TestSuites) (delta Delta, errors Su
 	for _, suite := range suites {
 		_, ok := d.suites[suite.Path]
 		if !ok {
-			s, err := newSuite(suite, d.maxDepth, d.packageHashes, &d.buildConfig)
+			s, err := newSuite(suite, d.maxDepth, d.packageHashes, &d.buildConfig, d.importDirs)
 			if err != nil {
 				errors[suite] = err
 				continue

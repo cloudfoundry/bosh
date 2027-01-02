@@ -18,11 +18,11 @@ type Suite struct {
 }
 
 func NewSuite(suite internal.TestSuite, maxDepth int, sharedPackageHashes *PackageHashes) (*Suite, error) {
-	return newSuite(suite, maxDepth, sharedPackageHashes, &build.Default)
+	return newSuite(suite, maxDepth, sharedPackageHashes, &build.Default, nil)
 }
 
-func newSuite(suite internal.TestSuite, maxDepth int, sharedPackageHashes *PackageHashes, buildConfig *build.Context) (*Suite, error) {
-	deps, err := newDependencies(suite.Path, maxDepth, buildConfig)
+func newSuite(suite internal.TestSuite, maxDepth int, sharedPackageHashes *PackageHashes, buildConfig *build.Context, dirs importDirs) (*Suite, error) {
+	deps, err := newDependencies(suite.Path, maxDepth, buildConfig, dirs)
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +51,7 @@ func (s *Suite) Delta() float64 {
 func (s *Suite) MarkAsRunAndRecomputedDependencies(maxDepth int) error {
 	s.RunTime = time.Now()
 
-	deps, err := newDependencies(s.Suite.Path, maxDepth, s.Dependencies.buildConfig)
+	deps, err := newDependencies(s.Suite.Path, maxDepth, s.Dependencies.buildConfig, s.Dependencies.importDirs)
 	if err != nil {
 		return err
 	}

@@ -135,6 +135,12 @@ func Succeed() types.GomegaMatcher {
 // the function is passed err and matches if the return value is true.  The description is required to allow Gomega
 // to print a useful error message.
 //
+// The function may instead take a concrete error type, or an interface that extends error:
+//
+//	Expect(err).To(MatchError(func(e *NotFoundErr) bool { return e.Name == "config.yaml" }, "config.yaml is missing"))
+//
+// it is then passed the first error of that type that errors.As finds in err, and does not match if there is none.
+//
 // It is an error for err to be nil or an object that does not implement the
 // Error interface
 //
@@ -254,6 +260,8 @@ func Receive(args ...any) types.GomegaMatcher {
 // Actual must be a channel (and cannot be a receive-only channel) that can sent the type of the value passed into BeSent -- anything else is an error.
 // In addition, actual must not be closed.
 //
+// BeSent(nil) sends nil to a channel whose element type can be nil, and is an error for any other.
+//
 // BeSent never blocks:
 //
 // - If the channel `c` is not ready to receive then Expect(c).Should(BeSent("foo")) will fail immediately
@@ -333,6 +341,7 @@ func MatchXML(xml any) types.GomegaMatcher {
 // MatchYAML succeeds if actual is a string, []byte, fmt.Stringer or json.RawMessage of YAML that matches
 // the expected YAML.  The YAML's are decoded and the resulting objects are compared via
 // reflect.DeepEqual so things like key-ordering and whitespace shouldn't matter.
+// Timestamps are compared by the instant they represent, whatever their offsets.
 // Multi-document YAML streams are compared document by document; empty documents
 // (e.g. from a leading or trailing "---") are ignored.
 func MatchYAML(yaml any) types.GomegaMatcher {
