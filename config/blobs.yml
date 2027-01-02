@@ -2,10 +2,10 @@ azure-storage-cli/azure-storage-cli-0.0.294-linux-amd64:
   size: 17466910
   object_id: 694c0725-1667-4e16-53ec-ef2226129420
   sha: sha256:3b1df7ad844e06f6fec8086bb4b7b3e49c89b9744038f25c8ac23fb3df363811
-bosh-gcscli/bosh-gcscli-0.0.448-linux-amd64:
+bosh-gcscli/bosh-gcscli-0.0.449-linux-amd64:
   size: 52635164
-  object_id: 722d647c-a7b3-4fa2-4139-4697bebcf3ba
-  sha: sha256:599589ec1d560dacb727e84348c8d4bf9d6742fddc019144dde93a8f765a1bf2
+  object_id: 7955fad2-9190-4a44-4660-f641525638a6
+  sha: sha256:a97f9624bf9ab4936c3093cbd4dbe767146c33aa7086f6cb7a4db338edc8162e
 davcli/davcli-0.0.538-linux-amd64:
   size: 11544096
   object_id: b50d7d71-da07-4edf-7f9e-df44ba2ece2f
