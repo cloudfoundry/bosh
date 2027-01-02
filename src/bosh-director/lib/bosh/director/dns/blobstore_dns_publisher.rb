@@ -61,30 +61,34 @@ module Bosh::Director
       Config.db.transaction(isolation: :committed, retry_on: [Sequel::SerializationFailure]) do
         latest_records_version = records_version
         latest_aliases_version = aliases_version
-        current_blob = Models::LocalDnsBlob.where(Sequel.~(version: nil)).order(:version).last
+        current_blob = Models::LocalDnsBlob.order(:id).last
       end
 
-      return current_blob if current_blob &&
+      return current_blob if current_blob&.version &&
                              current_blob.records_version >= latest_records_version &&
                              current_blob.aliases_version >= latest_aliases_version
 
       if current_blob&.blob
         @logger.debug("Current DNS blob version: #{current_blob.version} has shasum #{current_blob.blob.sha1}")
+      elsif current_blob
+        @logger.debug("Newest DNS blob id: #{current_blob.id} is not yet published")
       else
         @logger.debug('No current DNS blob')
       end
 
-      exported = export_dns_records
+      dns_blob = Models::LocalDnsBlob.create
+      begin
+        exported = export_dns_records(dns_blob.id)
 
-      @logger.debug("Exporting new DNS records blob with shasum: #{exported[:records].shasum}")
+        @logger.debug("Exporting new DNS records blob with shasum: #{exported[:records].shasum}")
 
-      create_dns_blob(**exported)
+        create_dns_blob(dns_blob, **exported)
+      ensure
+        Models::LocalDnsBlob.where(id: dns_blob.id, version: nil).delete
+      end
     end
 
-    def create_dns_blob(records:, records_version:, aliases_version:)
-      dns_blob = Models::LocalDnsBlob.create
-      records.version = dns_blob.id
-
+    def create_dns_blob(dns_blob, records:, records_version:, aliases_version:)
       blob = Models::Blob.create(
         blobstore_id: @blobstore_provider.call.create(records.to_json),
         sha1: records.shasum,
@@ -114,10 +118,7 @@ module Bosh::Director
       end
     end
 
-    def export_dns_records
-      current_blob = Models::LocalDnsBlob.order(:version).last
-      version = current_blob&.version || 0
-
+    def export_dns_records(version)
       aliases = latest_aliases_version = local_dns_records = latest_records_version = nil
       Config.db.transaction(isolation: :committed, retry_on: [Sequel::SerializationFailure]) do
         latest_records_version = records_version

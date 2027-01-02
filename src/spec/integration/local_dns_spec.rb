@@ -69,9 +69,12 @@ describe 'local DNS', type: :integration do
     context 'concurrency tests' do
       let(:manifest_deployment) { initial_deployment(10, 5) }
 
+      before { current_sandbox.sync_dns_process.start }
+      after  { current_sandbox.sync_dns_process.stop }
+
       it 'deploys and downgrades with max_in_flight' do
         manifest_deployment['instance_groups'][0]['instances'] = 5
-        deploy_simple_manifest(manifest_hash: manifest_deployment)
+        scale_down_task_id = /Task (\d+)/.match(deploy_simple_manifest(manifest_hash: manifest_deployment))[1]
         tries = 0
         # retry for 90 seconds while DNS removals are propagating; this test was failing 16% of the time with too many entries in /etc/hosts
         while tries < 90
@@ -80,7 +83,10 @@ describe 'local DNS', type: :integration do
           sleep 1
           tries += 1
         end
-        expect(etc_hosts.size).to eq(5), "expected etc_hosts to have 5 lines, got contents #{etc_hosts} with size #{etc_hosts.size}"
+        expect(etc_hosts.size).to eq(5), lambda {
+          dns_logs = bosh_runner.run("task --debug #{scale_down_task_id}").lines.grep(/agent_broadcaster|DNS blob/).join
+          "expected etc_hosts to have 5 lines, got contents #{etc_hosts} with size #{etc_hosts.size}\n#{dns_logs}"
+        }
         expect(etc_hosts).to match_array(generate_instance_dns)
 
         manifest_deployment['instance_groups'][0]['instances'] = 6
